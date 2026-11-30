@@ -2,6 +2,15 @@ import { createAuthClient } from '@neon/auth';
 import { BetterAuthVanillaAdapter } from '@neon/auth/vanilla/adapters';
 
 const $ = id => document.getElementById(id);
+function syncVisibleHeight() {
+  const viewport = window.visualViewport;
+  document.documentElement.style.setProperty('--visible-height', (viewport?.height || window.innerHeight) + 'px');
+  document.documentElement.style.setProperty('--keyboard-offset', Math.max(0, window.innerHeight - (viewport ? viewport.height + viewport.offsetTop : window.innerHeight)) + 'px');
+}
+syncVisibleHeight();
+window.visualViewport?.addEventListener('resize', syncVisibleHeight);
+window.visualViewport?.addEventListener('scroll', syncVisibleHeight);
+window.addEventListener('resize', syncVisibleHeight);
 let client, started = false;
 const message = value => { $('auth-message').textContent = value; };
 const signedOut = () => {

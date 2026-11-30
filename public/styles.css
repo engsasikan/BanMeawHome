@@ -300,3 +300,65 @@ dialog::backdrop { background: #1814308c; }
 #auth-retry { margin-top:.7rem; }
 .account-session { display:flex; justify-content:flex-end; align-items:center; gap:.6rem; margin-bottom:.8rem; font-size:.875rem; overflow-wrap:anywhere; }
 .account-session:has(button[hidden]) { display:none; }
+/* Touch layouts: readable labels, generous controls, and sheets above the keyboard. */
+.nav-label-mobile { display:none; }
+html { scroll-padding-bottom:6rem; }
+body:has(dialog[open]) { overflow:hidden; }
+@media (max-width:700px) {
+  .main { padding-inline:max(.85rem, env(safe-area-inset-left)); padding-bottom:calc(6rem + env(safe-area-inset-bottom)); }
+  .sidebar { padding-top:max(.8rem, env(safe-area-inset-top)); }
+  .nav { padding:.4rem max(.25rem, env(safe-area-inset-left)) calc(.4rem + env(safe-area-inset-bottom)); gap:.15rem; }
+  .nav-link { min-height:3.5rem; padding:.4rem .1rem; gap:.3rem; font-size:.875rem; line-height:1.3; font-weight:650; }
+  .nav-link svg { width:1.35rem; height:1.35rem; }
+  .nav-label-full { display:none; }
+  .nav-label-mobile { display:inline; }
+  .button, .panel-head .button, .empty .button, .item-actions .button, .list-tools button, .home-tabs button { min-height:2.75rem; font-size:.875rem; }
+  .icon-button, .item-actions .icon-button { width:2.75rem; height:2.75rem; }
+  .month-label { min-height:2.75rem; min-width:6.8rem; font-size:.9rem; }
+  .header-actions { flex-wrap:wrap; gap:.65rem; }
+  .header-actions > .button { flex:1; min-width:8rem; }
+  .month-picker { flex:1; justify-content:space-between; }
+  .panel-head { flex-wrap:wrap; align-items:center; }
+  .panel-head > div { min-width:0; flex:1 1 10rem; }
+  .panel-head p, .item-meta, .item-note, .empty p, .stat small, .badge, .single-stack .stat-name { font-size:.875rem; }
+  .item { grid-template-columns:auto minmax(0,1fr) auto; gap:.55rem; padding:.85rem 0; }
+  .item-amount { max-width:10rem; white-space:normal; overflow-wrap:anywhere; }
+  .item-actions { grid-column:2 / -1; flex-wrap:wrap; gap:.4rem; margin-top:.2rem; }
+  .item-actions .button { flex:1 1 auto; }
+  .home-search { width:100%; min-height:2.9rem; font-size:1rem; }
+  .home-tabs { width:100%; }
+  .home-tabs button { flex:1; justify-content:center; white-space:normal; }
+  .home-controls { width:100%; }
+  .home-controls > .button { flex:1; }
+  .home-balance strong { overflow-wrap:anywhere; }
+  .plan-filters { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+  .plan-filters > .field { grid-column:1 / -1; }
+  .plan-filters input { min-height:2.9rem; }
+  .share-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.55rem; padding:.85rem 0; }
+  .share-list li > span:first-child { min-width:0; overflow-wrap:anywhere; }
+  .share-list li > strong { text-align:right; overflow-wrap:anywhere; }
+  .share-list li > .button { justify-self:end; white-space:normal; }
+  .account-session { justify-content:space-between; gap:.5rem; font-size:.875rem; }
+  .account-session > span { min-width:0; overflow-wrap:anywhere; }
+  .account-session .button { flex-shrink:0; }
+  dialog { width:100%; max-width:36rem; max-height:calc(var(--visible-height, 100dvh) - 1rem); bottom:var(--keyboard-offset, 0px); margin:auto auto 0; border-radius:1.25rem 1.25rem 0 0; padding:1rem 1rem max(1rem, env(safe-area-inset-bottom)); overflow-y:auto; overscroll-behavior:contain; scroll-padding:4.5rem 0 6rem; }
+  .dialog-head { position:sticky; top:-1rem; z-index:2; background:var(--surface); padding:.5rem 0; margin-top:-.5rem; }
+  .dialog-head h2 { font-size:1.2rem; }
+  .dialog-actions { position:sticky; bottom:calc(-1 * max(1rem, env(safe-area-inset-bottom))); z-index:2; margin-inline:-1rem; padding:.75rem 1rem max(.75rem, env(safe-area-inset-bottom)); background:white; border-top:1px solid var(--border); box-shadow:0 -5px 15px #24145308; }
+  .dialog-actions > .button { flex:1; min-height:3rem; }
+  .field input, .field select, .field textarea, .custom-share { min-height:3rem; font-size:1rem; }
+  .field input[type=date], .field input[type=month] { appearance:none; min-width:0; }
+  .field textarea { min-height:5rem; }
+  .type-switch span { min-height:2.75rem; display:grid; place-items:center; font-size:.9rem; }
+  .member-share { grid-template-columns:2.75rem minmax(0,1fr) 6.5rem; gap:.4rem; min-height:3.5rem; }
+  .member-share input[type=checkbox] { width:1.4rem; height:1.4rem; margin:auto; accent-color:var(--violet); }
+  .toast { bottom:calc(5.3rem + env(safe-area-inset-bottom)); }
+}
+@media (max-width:380px) {
+  .form-row { grid-template-columns:1fr; gap:0; }
+  .header-actions > .button { flex-basis:100%; }
+  .single-stack .summary-pair.three { grid-template-columns:1fr; }
+  .single-stack .summary-pair.three .stat { display:grid; grid-template-columns:1fr auto; align-items:center; gap:.4rem; }
+  .single-stack .summary-pair.three .stat-icon { display:none; }
+  .single-stack .summary-pair.three .stat-value { margin:0; }
+}
