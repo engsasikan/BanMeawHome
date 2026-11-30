@@ -1,5 +1,17 @@
 export function setupBudget({ api, getMonth, getDefaultMonth = getMonth, getBudget, refresh, money, inputAmount, submitForm, shortMonth, showToast }) {
   const $ = id => document.getElementById(id);
+  let foodView = 'today';
+  const bangkokDay = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Bangkok' }).format(new Date());
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-food-view]');
+    if (!button || !button.closest('.food-budget')) return;
+    foodView = button.dataset.foodView === 'all' ? 'all' : 'today';
+    const region = button.closest('.food-history');
+    const budget = getBudget();
+    if (!region || !budget) return;
+    region.outerHTML = renderFoodHistory(budget, foodView, bangkokDay(), money);
+    document.querySelector('[data-food-view="' + foodView + '"]')?.focus();
+  });
   const form = $('entry-form');
   $('entry-date').closest('.form-row').insertAdjacentHTML('afterend', '<div class="field" id="entry-budget-field"><label for="entry-budget-month">เดือนงบประมาณ</label><input id="entry-budget-month" type="month" min="2000-01" max="2099-12"><p class="item-note" id="entry-budget-hint">เลือกเดือนที่นำเงินก้อนนี้ไปใช้ วันที่รับเงินจริงยังคงเดิม</p></div>');
   $('entry-budget-field').insertAdjacentHTML('afterend', '<div class="field" id="entry-food-field" hidden><label class="food-budget-choice"><input id="entry-food-budget" type="checkbox" checked><span>หักจากงบอาหารของรอบนี้</span></label><p class="item-note">หากไม่เลือก ยังนับเป็นรายจ่ายตามจริง แต่ไม่ใช้เงินในงบอาหารที่กันไว้</p></div>');
@@ -59,11 +71,10 @@ export function setupBudget({ api, getMonth, getDefaultMonth = getMonth, getBudg
     openFood: () => openSetting(true),
     openBills: () => openSetting(false, true),
     food(budget) {
-      const meals = budget.spending.filter(row => row.category === 'อาหารและเครื่องดื่ม' && (row.foodBudget == null || Number(row.foodBudget) === 1));
       return '<section class="panel food-budget"><div class="panel-head"><div><h2>งบอาหารสำหรับ ' + shortMonth.format(new Date(budget.foodMonth + '-01T00:00:00Z')) + '</h2><p>หักเฉพาะรายการที่เลือกใช้เงินจากงบอาหาร</p></div><button type="button" class="button secondary" data-action="budget-food">' + (budget.foodAllowance ? 'แก้งบอาหาร' : 'ตั้งงบอาหาร') + '</button></div>' +
         (budget.foodAllowance ? '<div class="food-budget-values"><div><p>กันไว้ทั้งรอบ</p><strong>' + money(budget.foodAllowance) + '</strong></div><div><p>ใช้ไปแล้ว</p><strong>' + money(budget.foodSpent) + '</strong></div><div><p>อาหารที่ยังใช้ได้</p><strong>' + money(budget.foodRemaining) + '</strong></div></div><progress aria-label="ใช้จ่ายจากงบอาหาร" max="' + budget.foodAllowance + '" value="' + Math.min(budget.foodSpent, budget.foodAllowance) + '"></progress>' +
         (budget.foodSpent > budget.foodAllowance ? '<p class="form-error">เกินงบอาหาร ' + money(budget.foodSpent - budget.foodAllowance) + '</p>' : '') +
-        (meals.length ? '<details><summary>ดูรายการที่หักงบอาหาร (' + meals.length + ' รายการ)</summary><ul>' + meals.map(row => '<li><span>' + escapeBudgetText(row.title) + '</span><strong>' + money(row.amount) + '</strong></li>').join('') + '</ul></details>' : '<p class="item-note">ยังไม่มีรายจ่ายอาหารในรอบนี้</p>') : '<p class="item-note">กำหนดงบอาหาร เช่น 3,000 บาท ระบบจะกันเฉพาะส่วนที่ยังไม่ได้ใช้ โดยไม่หักอาหารที่จ่ายแล้วซ้ำ</p>') + '</section>';
+        renderFoodHistory(budget, foodView, bangkokDay(), money) : '<p class="item-note">กำหนดงบอาหาร เช่น 3,000 บาท ระบบจะกันเฉพาะส่วนที่ยังไม่ได้ใช้ โดยไม่หักอาหารที่จ่ายแล้วซ้ำ</p>') + '</section>';
     },
     summary(budget) {
       const line = (label, amount, style = '') => '<div class="' + style + '"><dt>' + label + '</dt><dd>' + money(amount) + '</dd></div>';
@@ -78,4 +89,25 @@ export function setupBudget({ api, getMonth, getDefaultMonth = getMonth, getBudg
 
 function escapeBudgetText(value) {
   return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+}
+
+
+export function renderFoodHistory(budget, view, today, money) {
+  const meals = budget.spending.filter(row => row.category === 'อาหารและเครื่องดื่ม' && (row.foodBudget == null || Number(row.foodBudget) === 1));
+  const selected = meals.filter(row => view === 'all' || row.date === today);
+  const groups = new Map();
+  for (const row of selected) {
+    if (!groups.has(row.date)) groups.set(row.date, []);
+    groups.get(row.date).push(row);
+  }
+  const dateFormat = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' });
+  const label = day => dateFormat.format(new Date(day + 'T00:00:00+07:00'));
+  const sum = rows => rows.reduce((total, row) => total + Number(row.amount), 0);
+  return '<div class="food-history"><div class="food-view-tabs" role="group" aria-label="ช่วงเวลารายการอาหาร">' +
+    ['today', 'all'].map(value => '<button type="button" class="button secondary" data-food-view="' + value + '" aria-pressed="' + (view === value) + '">' + (value === 'today' ? 'วันนี้' : 'ทั้งหมดในรอบนี้') + '</button>').join('') + '</div>' +
+    '<div class="food-history-total" role="status"><span>' + (view === 'today' ? 'วันนี้ · ' + label(today) : 'ทั้งหมดที่หักจากงบอาหารรอบนี้') + ' · ' + selected.length + ' รายการ</span><strong>' + money(sum(selected)) + '</strong></div>' +
+    (groups.size ? [...groups.keys()].sort().reverse().map(day => {
+      const rows = groups.get(day);
+      return '<section class="food-day"><h3><span>' + label(day) + '</span><strong>' + money(sum(rows)) + '</strong></h3><ul>' + rows.map(row => '<li><span>' + escapeBudgetText(row.title) + '</span><strong>' + money(row.amount) + '</strong></li>').join('') + '</ul></section>';
+    }).join('') : '<p class="item-note food-history-empty">' + (view === 'today' ? 'วันนี้ยังไม่มีรายการที่หักจากงบอาหารรอบนี้' : 'ยังไม่มีรายการที่หักจากงบอาหารรอบนี้') + '</p>') + '</div>';
 }

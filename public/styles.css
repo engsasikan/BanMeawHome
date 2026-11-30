@@ -1,3 +1,13 @@
+
+.food-view-tabs { display:flex; gap:.5rem; margin-top:1.25rem; }
+.food-view-tabs .button { flex:1; min-height:2.75rem; white-space:normal; }
+.food-view-tabs [aria-pressed="true"] { background:var(--violet); color:white; border-color:var(--violet); }
+.food-history-total { display:flex; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap; margin:1rem 0; }
+.food-history-total span { color:var(--muted); font-size:.9rem; }
+.food-history-total strong { font-size:1.15rem; font-variant-numeric:tabular-nums; }
+.food-day { margin-top:1rem; }
+.food-day h3 { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.5rem; font-size:.95rem; padding:.7rem; background:#f1eafe; border-radius:.5rem; }
+.food-history-empty { padding:.75rem 0; }
 .household-split-cases { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin:1rem 0; }
 .household-split-cases article { padding:1rem; border:1px solid var(--border); border-radius:1rem; min-width:0; }
 .household-split-cases h3 { font-size:1.05rem; margin-bottom:.5rem; }
