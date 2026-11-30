@@ -1,0 +1,170 @@
+const appZone = 'Asia/Bangkok';
+const maxAmount = 99999999999;
+
+const pageHeaders = {
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://chatgpt.com https://*.chatgpt.com https://chatgpt-team.site https://*.chatgpt-team.site",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin'
+};
+
+function json(body, status = 200) {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+}
+
+function validDate(value) {
+  if (typeof value !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+}
+
+function today() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: appZone }).format(new Date());
+}
+
+function validMonth(value) {
+  return typeof value === 'string' && /^(?:20\d{2}-(0[1-9]|1[0-2])|2100-01)$/.test(value);
+}
+
+function nextMonth(value) {
+  const [year, month] = value.split('-').map(Number);
+  return new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7);
+}
+
+function cleanEntry(body) {
+  if (!body || typeof body !== 'object') return null;
+  const { title, amount, category, date, note } = body;
+  if (typeof title !== 'string' || !title.trim() || title.length > 100 ||
+      !Number.isSafeInteger(amount) || amount < 1 || amount > maxAmount ||
+      typeof category !== 'string' || !category.trim() || category.length > 40 ||
+      !validDate(date) || typeof note !== 'string' || note.length > 500) {
+    return null;
+  }
+
+  return { title: title.trim(), amount, category: category.trim(), date, note: note.trim() };
+}
+
+async function listLedger(db, owner, selected, due) {
+  const start = selected + '-01';
+  const end = nextMonth(selected) + '-01';
+  const dueStart = due + '-01';
+  const dueEnd = nextMonth(due) + '-01';
+  const now = today();
+
+  const [transactions, debts, overdue] = await db.batch([
+    db.prepare(`SELECT id, kind, title, amount, category, occurred_on AS date, note, 0 AS linked, NULL AS dueDate
+        FROM transactions WHERE owner_id = ? AND occurred_on >= ? AND occurred_on < ?
+      UNION ALL
+      SELECT id, 'expense', title, amount, 'ชำระหนี้', paid_on, note, 1, due_on
+        FROM debts WHERE owner_id = ? AND paid_on >= ? AND paid_on < ?
+      ORDER BY date DESC, title ASC`).bind(owner, start, end, owner, start, end),
+    db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn
+      FROM debts WHERE owner_id = ? AND due_on >= ? AND due_on < ?
+      ORDER BY due_on ASC, created_at ASC`).bind(owner, dueStart, dueEnd),
+    db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn
+      FROM debts WHERE owner_id = ? AND due_on < ? AND paid_on IS NULL
+      ORDER BY due_on ASC, created_at ASC`).bind(owner, now)
+  ]);
+  return json({ transactions: transactions.results, debts: debts.results, overdue: overdue.results });
+}
+
+async function mutateEntry(request, db, owner, collection, id, isPayment) {
+  const isDebt = collection === 'debts';
+  const method = request.method;
+
+  if (isPayment) {
+    if (method === 'DELETE') {
+      const result = await db.prepare('UPDATE debts SET paid_on = NULL WHERE id = ? AND owner_id = ? AND paid_on IS NOT NULL').bind(id, owner).run();
+      return result.meta.changes ? json({ updated: true }) : json({ error: 'รายการนี้ยังไม่ได้ชำระ' }, 409);
+    }
+    if (method !== 'PUT') return json({ error: 'ไม่รองรับคำสั่งนี้' }, 405);
+    const body = await request.json();
+    if (!validDate(body?.date) || body.date > today()) {
+      return json({ error: 'วันที่ชำระต้องเป็นวันนี้หรือวันที่ผ่านมาแล้ว' }, 400);
+    }
+    const result = await db.prepare('UPDATE debts SET paid_on = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL').bind(body.date, id, owner).run();
+    return result.meta.changes ? json({ updated: true }) : json({ error: 'ชำระรายการนี้ไปแล้ว หรือไม่พบรายการ' }, 409);
+  }
+
+  if (method === 'DELETE' && id) {
+    const sql = isDebt
+      ? 'DELETE FROM debts WHERE id = ? AND owner_id = ? AND paid_on IS NULL'
+      : 'DELETE FROM transactions WHERE id = ? AND owner_id = ?';
+    const result = await db.prepare(sql).bind(id, owner).run();
+    return result.meta.changes ? json({ deleted: true }) : json({ error: 'ไม่พบรายการที่ลบได้' }, 409);
+  }
+
+  const creating = method === 'POST' && !id;
+  if (!creating && !(method === 'PUT' && id)) return json({ error: 'ไม่รองรับคำสั่งนี้' }, 405);
+
+  const body = await request.json();
+  const entry = cleanEntry(body);
+  if (!entry || (!isDebt && !['income', 'expense'].includes(body.kind))) {
+    return json({ error: 'กรอกชื่อรายการ จำนวนเงิน หมวดหมู่ และวันที่ให้ครบ' }, 400);
+  }
+
+  const { title, amount, category, date, note } = entry;
+  const entryId = id || crypto.randomUUID();
+  const fields = [title, amount, category, date, note];
+  let statement;
+  if (isDebt) {
+    statement = creating
+      ? db.prepare('INSERT INTO debts (title, amount, category, due_on, note, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(...fields, entryId, owner)
+      : db.prepare('UPDATE debts SET title = ?, amount = ?, category = ?, due_on = ?, note = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL').bind(...fields, entryId, owner);
+  } else {
+    statement = creating
+      ? db.prepare('INSERT INTO transactions (title, amount, category, occurred_on, note, kind, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(...fields, body.kind, entryId, owner)
+      : db.prepare('UPDATE transactions SET title = ?, amount = ?, category = ?, occurred_on = ?, note = ?, kind = ? WHERE id = ? AND owner_id = ?').bind(...fields, body.kind, entryId, owner);
+  }
+
+  const result = await statement.run();
+  return result.meta.changes ? json({ id: entryId }, creating ? 201 : 200)
+    : json({ error: 'ไม่พบรายการที่แก้ไขได้' }, 409);
+}
+
+async function handleApi(request, url, env) {
+  const owner = request.headers.get('oai-authenticated-user-id');
+  if (!owner) return json({ error: 'เข้าสู่ระบบเพื่อเปิดสมุดการเงิน' }, 401);
+
+  if (request.method === 'GET' && url.pathname === '/api/ledger') {
+    const selected = url.searchParams.get('month');
+    const due = url.searchParams.get('due');
+    if (!validMonth(selected) || !validMonth(due)) return json({ error: 'เลือกเดือนให้ถูกต้อง' }, 400);
+    return listLedger(env.DB, owner, selected, due);
+  }
+
+  const match = url.pathname.match(/^\/api\/(transactions|debts)(?:\/([0-9a-f-]{36})(\/payment)?)?$/);
+  if (!match || (match[3] && match[1] !== 'debts')) return json({ error: 'ไม่พบหน้านี้' }, 404);
+
+  const origin = request.headers.get('Origin');
+  if (origin !== url.origin) return json({ error: 'ไม่สามารถส่งคำขอจากหน้านี้ได้' }, 403);
+  if (request.method !== 'DELETE' && !request.headers.get('Content-Type')?.startsWith('application/json')) {
+    return json({ error: 'รูปแบบข้อมูลไม่ถูกต้อง' }, 415);
+  }
+  return mutateEntry(request, env.DB, owner, match[1], match[2], Boolean(match[3]));
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/')) {
+      try {
+        return await handleApi(request, url, env);
+      } catch (error) {
+        if (error instanceof SyntaxError) return json({ error: 'รูปแบบข้อมูลไม่ถูกต้อง' }, 400);
+        console.error('Ledger operation failed', error?.message);
+        return json({ error: 'เชื่อมต่อสมุดการเงินไม่ได้ ลองอีกครั้ง' }, 500);
+      }
+    }
+
+    const routes = {
+      '/': ['index.html', 'text/html; charset=UTF-8'],
+      '/styles.css': ['styles.css', 'text/css; charset=UTF-8'],
+      '/app.js': ['app.js', 'text/javascript; charset=UTF-8']
+    };
+    const route = routes[url.pathname];
+    if (!route) return new Response('Not found', { status: 404 });
+    return new Response(assets[route[0]], {
+      headers: { ...pageHeaders, 'Content-Type': route[1], 'Cache-Control': 'no-cache' }
+    });
+  }
+};

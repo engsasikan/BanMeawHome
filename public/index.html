@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#19163b">
+  <meta name="description" content="สมุดรายรับรายจ่ายและหนี้ที่ต้องชำระเดือนหน้า">
+  <title>BanMeaw Money</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="เมนูหลัก">
+      <a class="brand" href="#overview" aria-label="BanMeaw Money ภาพรวม">
+        <span class="brand-icon" data-icon="brand"></span>
+        <span class="brand-title">BanMeaw<span>Money</span></span>
+      </a>
+      <nav class="nav">
+        <a class="nav-link" href="#overview" data-tab="overview"><span data-icon="grid"></span>ภาพรวม</a>
+        <a class="nav-link" href="#transactions" data-tab="transactions"><span data-icon="list"></span>รายรับรายจ่าย</a>
+        <a class="nav-link" href="#debts" data-tab="debts"><span data-icon="calendar"></span>หนี้ที่ต้องจ่าย</a>
+      </nav>
+      <div class="sidebar-footer"><span data-icon="lock"></span>สมุดการเงินส่วนตัว</div>
+    </aside>
+
+    <main class="main" id="main">
+      <header class="topbar">
+        <div class="page-heading">
+          <h1 id="page-title">ภาพรวมการเงิน</h1>
+          <p id="page-subtitle">สรุปรายรับ รายจ่าย และยอดหนี้ที่ต้องเตรียม</p>
+        </div>
+        <div class="header-actions">
+          <div class="month-picker" aria-label="เลือกเดือน">
+            <button type="button" class="icon-button" id="previous-month" aria-label="เดือนก่อนหน้า" data-icon="left"></button>
+            <button class="month-label" type="button" id="month-field" aria-haspopup="dialog"><span data-icon="calendar"></span><span id="month-label"></span></button>
+            <button type="button" class="icon-button" id="following-month" aria-label="เดือนถัดไป" data-icon="right"></button>
+          </div>
+          <button class="button primary" id="add-entry" type="button"><span data-icon="plus"></span><span id="add-label">เพิ่มรายการ</span></button>
+        </div>
+      </header>
+      <div id="notice" class="notice" role="alert" hidden>
+        <span id="notice-text"></span>
+        <button class="button subtle" id="retry" type="button">ลองอีกครั้ง</button>
+      </div>
+      <div id="content" class="page-content" aria-busy="true">
+        <div class="loading"><span></span>กำลังเปิดสมุดการเงิน</div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="month-dialog" aria-labelledby="month-dialog-title">
+    <form id="month-form">
+      <div class="dialog-head">
+        <h2 id="month-dialog-title">เลือกเดือน</h2>
+        <button type="button" class="icon-button close-dialog" data-icon="close" aria-label="ปิด"></button>
+      </div>
+      <div class="form-row">
+        <div class="field"><label for="choose-month">เดือน</label><select id="choose-month" required></select></div>
+        <div class="field"><label for="choose-year">ปี (พ.ศ.)</label><input id="choose-year" type="number" min="2543" max="2642" required></div>
+      </div>
+      <div class="dialog-actions">
+        <button class="button secondary" type="button" id="jump-current">เดือนนี้</button>
+        <button class="button secondary" type="button" id="jump-next">เดือนหน้า</button>
+        <button class="button primary" type="submit">แสดงเดือน</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="entry-dialog" aria-labelledby="dialog-title">
+    <form id="entry-form">
+      <div class="dialog-head">
+        <h2 id="dialog-title">เพิ่มรายการ</h2>
+        <button type="button" class="icon-button close-dialog" data-icon="close" aria-label="ปิด"></button>
+      </div>
+      <fieldset class="type-switch" id="entry-types">
+        <legend class="sr-only">ประเภทรายการ</legend>
+        <label><input type="radio" name="type" value="expense" checked><span>รายจ่าย</span></label>
+        <label><input type="radio" name="type" value="income"><span>รายรับ</span></label>
+        <label><input type="radio" name="type" value="debt"><span>หนี้ที่ต้องจ่าย</span></label>
+      </fieldset>
+      <div class="field"><label for="entry-title">ชื่อรายการ</label><input id="entry-title" type="text" maxlength="100" required placeholder="เช่น ค่าอาหาร"></div>
+      <div class="form-row">
+        <div class="field"><label for="entry-amount" id="amount-label">จำนวนเงิน (฿)</label><input id="entry-amount" type="text" inputmode="decimal" maxlength="15" autocomplete="off" required placeholder="0.00"></div>
+        <div class="field"><label for="entry-date" id="date-label">วันที่บันทึก</label><input id="entry-date" type="date" min="2000-01-01" max="2099-12-31" required></div>
+      </div>
+      <div class="field"><label for="entry-category">หมวดหมู่</label><select id="entry-category" required></select></div>
+      <div class="field"><label for="entry-note">หมายเหตุ <span>(ไม่บังคับ)</span></label><textarea id="entry-note" rows="2" maxlength="500" placeholder="เพิ่มรายละเอียด"></textarea></div>
+      <p class="form-error" id="entry-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button secondary close-dialog">ยกเลิก</button>
+        <button type="submit" class="button primary">บันทึกรายการ</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="action-dialog" aria-labelledby="action-title">
+    <form id="action-form">
+      <div class="dialog-head">
+        <h2 id="action-title"></h2>
+        <button type="button" class="icon-button close-dialog" data-icon="close" aria-label="ปิด"></button>
+      </div>
+      <p id="action-text" class="action-text"></p>
+      <div class="field" id="payment-date-field" hidden>
+        <label for="payment-date">วันที่ชำระ</label>
+        <input id="payment-date" type="date" min="2000-01-01">
+      </div>
+      <p class="form-error" id="action-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button secondary close-dialog">ยกเลิก</button>
+        <button type="submit" class="button primary" id="action-submit"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

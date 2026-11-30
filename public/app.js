@@ -1,0 +1,555 @@
+const $ = id => document.getElementById(id);
+const appZone = 'Asia/Bangkok';
+const moneyFormat = new Intl.NumberFormat('th-TH', {
+  minimumFractionDigits: 2, maximumFractionDigits: 2
+});
+const shortMonth = new Intl.DateTimeFormat('th-TH', {
+  month: 'short', year: 'numeric', timeZone: 'UTC'
+});
+const longMonth = new Intl.DateTimeFormat('th-TH', {
+  month: 'long', year: 'numeric', timeZone: 'UTC'
+});
+const shortDate = new Intl.DateTimeFormat('th-TH', {
+  day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'
+});
+const months = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
+  'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+const categories = {
+  income: ['เงินเดือน', 'รายได้เสริม', 'เงินคืน', 'อื่น ๆ'],
+  expense: ['อาหารและเครื่องดื่ม', 'เดินทาง', 'ที่พักและบิล', 'ของใช้', 'สุขภาพ', 'ช้อปปิ้ง', 'อื่น ๆ'],
+  debt: ['บัตรเครดิต', 'ผ่อนสินค้า', 'ผ่อนรถ', 'สินเชื่อ', 'ยืมเงิน', 'อื่น ๆ']
+};
+const tabs = {
+  overview: ['ภาพรวมการเงิน', 'สรุปรายรับ รายจ่าย และยอดหนี้ที่ต้องเตรียม'],
+  transactions: ['รายรับรายจ่าย', 'ดูและแก้ไขรายการที่บันทึกไว้ตามเดือน'],
+  debts: ['หนี้ที่ต้องจ่าย', 'ดูวันครบกำหนดและบันทึกการชำระ']
+};
+
+const icons = {
+  brand: '<path d="m4 11 8-7 8 7v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M8 15v-3l2 1h4l2-1v3a4 3 0 0 1-8 0Z"/><path d="M11 16h2"/>',
+  grid: '<rect x="4" y="4" width="6" height="6" rx="1.4"/><rect x="14" y="4" width="6" height="6" rx="1.4"/><rect x="4" y="14" width="6" height="6" rx="1.4"/><rect x="14" y="14" width="6" height="6" rx="1.4"/>',
+  list: '<rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8h6m-6 4h6m-6 4h4"/>',
+  calendar: '<rect x="4" y="6" width="16" height="14" rx="2.5"/><path d="M8 4v4m8-4v4M4 11h16m-11 4h2m3 0h2"/>',
+  lock: '<rect x="6" y="10" width="12" height="10" rx="2"/><path d="M9 10V7a3 3 0 1 1 6 0v3m-3 4v2"/>',
+  left: '<path d="m14 6-6 6 6 6"/>',
+  right: '<path d="m10 6 6 6-6 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  wallet: '<path d="M20 9V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="M20 9h-4a3 3 0 0 0 0 6h4a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1Zm-4 3h.01"/>',
+  income: '<path d="M7 7h10v10m0-10L7 17"/><path d="M5 19h14" stroke-opacity=".45"/>',
+  expense: '<path d="M7 7v10h10M7 17 17 7"/><path d="M5 20h14" stroke-opacity=".45"/>',
+  receipt: '<path d="M6 4l2 1.5L10 4l2 1.5L14 4l2 1.5L18 4v16l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 20z"/><path d="M9 9h6m-6 4h6"/>',
+  edit: '<path d="m14 5 5 5M4 20l4.5-1 11-11a2 2 0 0 0-4.5-4.5l-11 11z"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3m-9 0 1 13h10l1-13m-8 4v5m4-5v5"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  undo: '<path d="M8 4 4 8l4 4M4 8h10a5 5 0 0 1 0 10h-3"/>'
+};
+
+function icon(name) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
+}
+
+function escapeText(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[char]);
+}
+
+function today() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: appZone }).format(new Date());
+}
+
+function shiftMonth(value, step) {
+  const [year, month] = value.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1 + step, 1)).toISOString().slice(0, 7);
+}
+
+function monthDate(value) {
+  return new Date(value + '-01T00:00:00Z');
+}
+
+function money(value) {
+  return (value < 0 ? '−' : '') + '฿' + moneyFormat.format(Math.abs(value) / 100);
+}
+
+function inputAmount(value) {
+  const normalized = value.trim().replace(/^(\d{1,3}(?:,\d{3})+)(?=\.|$)/, digits => digits.replaceAll(',', ''));
+  if (!/^\d{1,9}(?:\.\d{1,2})?$/.test(normalized)) return 0;
+  const [whole, fraction = ''] = normalized.split('.');
+  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+}
+
+const state = {
+  tab: 'overview',
+  month: today().slice(0, 7),
+  dueMonth: shiftMonth(today().slice(0, 7), 1),
+  filter: 'all',
+  data: null,
+  loading: false
+};
+const content = $('content');
+const entryDialog = $('entry-dialog');
+const entryForm = $('entry-form');
+const actionDialog = $('action-dialog');
+const actionForm = $('action-form');
+const monthDialog = $('month-dialog');
+let formEntry;
+let formType;
+let formAction;
+let requestSequence = 0;
+let toastTimer;
+
+function total(entries) {
+  return entries.reduce((sum, entry) => sum + entry.amount, 0);
+}
+
+function stat(name, title, amount, count) {
+  return '<div class="stat"><div class="stat-icon ' + name + '">' + icon(name === 'balance' ? 'wallet' : name) +
+    '</div><div class="stat-name">' + title + '</div><div class="stat-value">' + money(amount) + '</div>' +
+    (count === undefined ? '' : '<small>' + count + ' รายการ</small>') + '</div>';
+}
+
+function empty(name, title, text, button) {
+  return '<div class="empty"><div class="empty-icon">' + icon(name) + '</div><h3>' + title +
+    '</h3>' + (text ? '<p>' + text + '</p>' : '') + (button || '') + '</div>';
+}
+
+function button(action, label, style = 'subtle', attrs = '') {
+  return '<button class="button ' + style + '" type="button" data-action="' + action + '"' + attrs + '>' + label + '</button>';
+}
+
+function iconButton(action, name, title, id) {
+  return '<button class="icon-button" type="button" data-action="' + action + '" data-id="' + escapeText(id) +
+    '" title="' + title + '" aria-label="' + title + '">' + icon(name) + '</button>';
+}
+
+function renderRows(entries, debt, full = false) {
+  return '<ul class="item-list">' + entries.map(entry => {
+    const overdue = debt && !entry.paidOn && entry.date < today();
+    const tone = debt ? '' : entry.kind;
+    const dateLabel = shortDate.format(new Date(entry.date + 'T00:00:00Z'));
+    const paidDate = entry.paidOn ? shortDate.format(new Date(entry.paidOn + 'T00:00:00Z')) : '';
+    const status = debt
+      ? '<span class="badge ' + (paidDate ? 'paid' : overdue ? 'overdue' : '') + '">' +
+        (paidDate ? 'ชำระแล้ว ' + paidDate : overdue ? 'เลยกำหนด' : 'รอชำระ') + '</span>'
+      : '';
+    let actions = '';
+    if (full && debt && paidDate) {
+      actions = button('undo-debt', icon('undo') + 'ยกเลิกการชำระ', 'secondary', ' data-id="' + escapeText(entry.id) + '"');
+    } else if (full && debt) {
+      actions = button('pay-debt', icon('check') + 'ชำระแล้ว', 'subtle', ' data-id="' + escapeText(entry.id) + '"') +
+        iconButton('edit-debt', 'edit', 'แก้ไขหนี้', entry.id) +
+        iconButton('delete-debt', 'trash', 'ลบหนี้', entry.id);
+    } else if (full && !entry.linked) {
+      actions = iconButton('edit-transaction', 'edit', 'แก้ไขรายการ', entry.id) +
+        iconButton('delete-transaction', 'trash', 'ลบรายการ', entry.id);
+    } else if (full && entry.linked) {
+      actions = button('show-linked-debt', 'ดูหนี้', 'secondary', ' data-id="' + escapeText(entry.id) + '"');
+    }
+    return '<li class="item' + (actions ? ' has-actions' : '') + '"><span class="row-icon ' + tone + '">' +
+      icon(debt ? 'calendar' : entry.kind) + '</span><div><div class="item-title">' + escapeText(entry.title) +
+      '</div><div class="item-meta">' + (debt ? 'ครบกำหนด ' : '') + dateLabel + ' · ' + escapeText(entry.category) + '</div>' +
+      status + (entry.note && full ? '<div class="item-note">' + escapeText(entry.note) + '</div>' : '') +
+      '</div><div class="item-amount ' + tone + '">' +
+      (entry.kind === 'income' ? '+' : entry.kind === 'expense' ? '−' : '') + money(entry.amount) +
+      '</div><div class="item-actions">' + actions + '</div></li>';
+  }).join('') + '</ul>';
+}
+
+function panelHeading(title, subtitle, action) {
+  return '<div class="panel-head"><div><h2>' + title + '</h2>' + (subtitle ? '<p>' + subtitle + '</p>' : '') +
+    '</div>' + (action || '') + '</div>';
+}
+
+function debtStrip(debts) {
+  return '<div class="debt-strip"><div><span>ยอดที่ยังต้องจ่าย</span><strong>' + money(total(debts)) +
+    '</strong><span>' + debts.length + ' รายการ</span></div><div class="strip-icon">' + icon('calendar') + '</div></div>';
+}
+
+function renderOverview(transactions, debts, income, expense, overdue) {
+  const current = state.month === today().slice(0, 7);
+  const followingMonth = shiftMonth(state.month, 1);
+  const unpaid = debts.filter(debt => !debt.paidOn);
+  return '<div class="dashboard-top"><section class="hero"><span class="hero-icon">' + icon('wallet') +
+    '</span><h2 class="hero-name">ยอดสุทธิของเดือน</h2><div class="hero-value">' + money(total(income) - total(expense)) +
+    '</div><span class="period-label">' + icon('calendar') + longMonth.format(monthDate(state.month)) +
+    '</span></section><div class="summary-pair">' + stat('income', 'รายรับ', total(income), income.length) +
+    stat('expense', 'รายจ่าย', total(expense), expense.length) + '</div></div>' +
+    '<div class="dashboard-bottom"><section class="panel">' +
+    panelHeading('รายการล่าสุด', 'จากเดือนที่เลือก', button('go-transactions', 'ดูทั้งหมด', 'secondary')) +
+    (transactions.length ? renderRows(transactions.slice(0, 5), false) :
+      empty('receipt', 'ยังไม่มีรายรับรายจ่าย', 'เพิ่มรายการแรกเพื่อเริ่มจด', button('add-transaction', 'เพิ่มรายการ'))) +
+    '</section><section class="panel debt-panel">' + panelHeading(current ? 'หนี้เดือนหน้า' : 'หนี้เดือนถัดจากเดือนที่เลือก',
+      longMonth.format(monthDate(followingMonth)), button('go-debts', 'ดูหนี้', 'secondary')) +
+    debtStrip(unpaid) + (debts.length ? renderRows(debts.slice(0, 4), true) :
+      empty('calendar', 'ยังไม่มีหนี้ครบกำหนด', '', button('add-debt', 'เพิ่มหนี้'))) +
+    (overdue.length ? '<div class="list-tools">' + button('go-overdue', 'มีหนี้เลยกำหนด ' + overdue.length + ' รายการ', 'secondary') + '</div>' : '') +
+    '</section></div>';
+}
+
+function renderTransactions(transactions, income, expense) {
+  const list = state.filter === 'all' ? transactions : transactions.filter(entry => entry.kind === state.filter);
+  const filters = [['all', 'ทั้งหมด'], ['income', 'รายรับ'], ['expense', 'รายจ่าย']];
+  return '<div class="single-stack"><div class="summary-pair three">' +
+    stat('income', 'รายรับ', total(income), income.length) + stat('expense', 'รายจ่าย', total(expense), expense.length) +
+    stat('balance', 'ยอดสุทธิ', total(income) - total(expense)) + '</div><section class="panel">' +
+    panelHeading('รายการประจำเดือน', longMonth.format(monthDate(state.month))) +
+    '<div class="list-tools" aria-label="กรองตามประเภทรายการ">' + filters.map(([key, label]) =>
+      '<button type="button" aria-pressed="' + (key === state.filter) + '" data-action="filter" data-id="' + key + '">' +
+      label + '</button>').join('') + '</div>' +
+    (list.length ? renderRows(list, false, true) :
+      empty('receipt', 'ยังไม่มีรายการในมุมมองนี้', '', button(state.filter === 'income' ? 'add-income' : 'add-transaction', 'เพิ่มรายการ'))) +
+    '</section></div>';
+}
+
+function renderDebts(debts, overdue) {
+  const unpaid = debts.filter(debt => !debt.paidOn);
+  const paid = debts.filter(debt => debt.paidOn);
+  const monthlyIds = new Set(debts.map(debt => debt.id));
+  const otherOverdue = overdue.filter(debt => !monthlyIds.has(debt.id));
+  return '<div class="single-stack"><section class="panel">' +
+    panelHeading('หนี้ครบกำหนด', longMonth.format(monthDate(state.dueMonth))) +
+    debtStrip(unpaid) +
+    (paid.length ? '<p class="period-label">' + icon('check') + 'ชำระแล้ว ' + paid.length + ' รายการ · ' + money(total(paid)) + '</p>' : '') +
+    (debts.length ? renderRows(debts, true, true) :
+      empty('calendar', 'ยังไม่มีหนี้ครบกำหนดในเดือนนี้', '', button('add-debt', 'เพิ่มหนี้'))) + '</section>' +
+    (otherOverdue.length ? '<section class="panel overdue-panel" id="overdue-panel">' +
+      panelHeading('หนี้เลยกำหนดจากเดือนอื่น', 'ยอดค้าง ' + money(total(otherOverdue))) +
+      renderRows(otherOverdue, true, true) + '</section>' : '') + '</div>';
+}
+
+function selectedMonth() {
+  return state.tab === 'debts' ? state.dueMonth : state.month;
+}
+
+function updateHeader() {
+  const tab = state.tab;
+  const month = selectedMonth();
+  $('page-title').textContent = tabs[tab][0];
+  $('page-subtitle').textContent = tabs[tab][1];
+  $('add-label').textContent = tab === 'debts' ? 'เพิ่มหนี้' : 'เพิ่มรายการ';
+  $('month-label').textContent = shortMonth.format(monthDate(month));
+  $('month-field').setAttribute('aria-label', 'เลือกเดือน ' + longMonth.format(monthDate(month)));
+  $('previous-month').disabled = month <= '2000-01';
+  $('following-month').disabled = month >= '2099-12';
+  for (const link of document.querySelectorAll('[data-tab]')) {
+    if (link.dataset.tab === tab) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+}
+
+function render() {
+  updateHeader();
+  content.setAttribute('aria-busy', String(state.loading));
+  if (!state.data) {
+    content.innerHTML = state.loading ? '<div class="loading"><span></span>กำลังเปิดสมุดการเงิน</div>' : '';
+    return;
+  }
+  const { transactions, debts, overdue } = state.data;
+  const income = transactions.filter(entry => entry.kind === 'income');
+  const expense = transactions.filter(entry => entry.kind === 'expense');
+  if (state.tab === 'debts') content.innerHTML = renderDebts(debts, overdue);
+  else if (state.tab === 'transactions') content.innerHTML = renderTransactions(transactions, income, expense);
+  else content.innerHTML = renderOverview(transactions, debts, income, expense, overdue);
+}
+
+async function api(path, method = 'GET', data) {
+  const options = { method, headers: { Accept: 'application/json' }, redirect: 'error' };
+  if (data) {
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(data);
+  }
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw new Error('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง');
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) throw new Error(result?.error || 'เปิดสมุดการเงินไม่ได้ ลองโหลดหน้าใหม่');
+  return result;
+}
+
+function showNotice(message) {
+  $('notice-text').textContent = message;
+  $('notice').hidden = !message;
+}
+
+async function refresh() {
+  const sequence = ++requestSequence;
+  state.loading = true;
+  state.data = null;
+  showNotice('');
+  render();
+  const due = state.tab === 'overview' ? shiftMonth(state.month, 1) : state.dueMonth;
+  try {
+    const result = await api('/api/ledger?' + new URLSearchParams({ month: state.month, due }));
+    if (sequence === requestSequence) state.data = result;
+  } catch (error) {
+    if (sequence === requestSequence) showNotice(error.message);
+  } finally {
+    if (sequence === requestSequence) {
+      state.loading = false;
+      render();
+    }
+  }
+}
+
+function changeMonth(month) {
+  if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) return;
+  if (state.tab === 'debts') state.dueMonth = month;
+  else state.month = month;
+  refresh();
+}
+
+function navigate(tab) {
+  if (location.hash !== '#' + tab) {
+    history.pushState(null, '', '#' + tab);
+    window.scrollTo(0, 0);
+  }
+  state.tab = tab;
+  return refresh();
+}
+
+function matchLocation() {
+  const requested = location.hash.slice(1);
+  const tab = Object.hasOwn(tabs, requested) ? requested : 'overview';
+  return navigate(tab);
+}
+
+function showToast(message) {
+  clearTimeout(toastTimer);
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3200);
+}
+
+function showFormError(id, message = '') {
+  $(id).textContent = message;
+  $(id).hidden = !message;
+}
+
+function defaultDate(type) {
+  const now = today();
+  if (type === 'debt') {
+    return (state.tab === 'debts' ? state.dueMonth : shiftMonth(state.month, 1)) + '-01';
+  }
+  return state.month === now.slice(0, 7) ? now : state.month + '-01';
+}
+
+function refreshEntryFields(type, category) {
+  const debt = type === 'debt';
+  $('amount-label').textContent = debt ? 'ยอดที่ต้องจ่ายงวดนี้ (฿)' : 'จำนวนเงิน (฿)';
+  $('date-label').textContent = debt ? 'วันครบกำหนด' : 'วันที่ทำรายการ';
+  $('entry-title').placeholder = debt ? 'เช่น ค่างวดรถ' : type === 'income' ? 'เช่น เงินเดือน' : 'เช่น ค่าอาหาร';
+  const select = $('entry-category');
+  const available = categories[type].includes(category) || !category ? categories[type] : [...categories[type], category];
+  select.replaceChildren(...available.map(label => new Option(label, label)));
+  if (category) select.value = category;
+}
+
+function openEntry(type, entry = null) {
+  entryForm.reset();
+  formEntry = entry;
+  formType = type;
+  showFormError('entry-error');
+  $('dialog-title').textContent = entry ? (type === 'debt' ? 'แก้ไขหนี้' : 'แก้ไขรายการ') :
+    (type === 'debt' ? 'เพิ่มหนี้ที่ต้องจ่าย' : 'เพิ่มรายการ');
+  $('entry-types').hidden = type === 'debt';
+  entryForm.elements.type.value = type;
+  $('entry-title').value = entry?.title || '';
+  $('entry-amount').value = entry ? (entry.amount / 100).toFixed(2) : '';
+  $('entry-date').value = entry?.date || defaultDate(type);
+  $('entry-note').value = entry?.note || '';
+  refreshEntryFields(type, entry?.category);
+  entryDialog.showModal();
+  $('entry-title').focus();
+}
+
+function openAction(action, entry) {
+  const text = {
+    'pay-debt': ['บันทึกการชำระ', 'บันทึก “' + entry.title + '” ' + money(entry.amount) + ' เป็นรายจ่ายตามวันที่ชำระ', 'ยืนยันการชำระ'],
+    'undo-debt': ['ยกเลิกการชำระ', 'ยอด “' + entry.title + '” จะกลับไปเป็นหนี้ค้าง และรายจ่ายที่ผูกไว้จะถูกนำออก', 'ยืนยันการยกเลิก'],
+    'delete-debt': ['ลบหนี้', 'ลบ “' + entry.title + '” ออกจากรายการหนี้หรือไม่', 'ลบหนี้'],
+    'delete-transaction': ['ลบรายการ', 'ลบ “' + entry.title + '” ออกจากรายรับรายจ่ายหรือไม่', 'ลบรายการ']
+  }[action];
+  formAction = { action, entry };
+  $('action-title').textContent = text[0];
+  $('action-text').textContent = text[1];
+  $('action-submit').textContent = text[2];
+  $('action-submit').className = 'button ' + (action.startsWith('delete') ? 'danger' : 'primary');
+  const paying = action === 'pay-debt';
+  $('payment-date-field').hidden = !paying;
+  $('payment-date').required = paying;
+  $('payment-date').value = paying ? today() : '';
+  $('payment-date').max = today();
+  showFormError('action-error');
+  actionDialog.showModal();
+  if (paying) $('payment-date').focus();
+}
+
+async function submitForm(form, errorId, perform) {
+  if (form.dataset.busy) return;
+  form.dataset.busy = 'true';
+  const controls = [...form.querySelectorAll('button')];
+  controls.forEach(control => { control.disabled = true; });
+  showFormError(errorId);
+  try {
+    await perform();
+  } catch (error) {
+    showFormError(errorId, error.message);
+  } finally {
+    delete form.dataset.busy;
+    controls.forEach(control => { control.disabled = false; });
+  }
+}
+
+for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon);
+for (const node of document.querySelectorAll('.close-dialog')) {
+  node.addEventListener('click', () => node.closest('dialog').close());
+}
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.addEventListener('cancel', event => {
+    if (dialog.querySelector('form')?.dataset.busy) event.preventDefault();
+  });
+}
+$('add-entry').addEventListener('click', () => openEntry(state.tab === 'debts' ? 'debt' : 'expense'));
+$('retry').addEventListener('click', refresh);
+$('previous-month').addEventListener('click', () => changeMonth(shiftMonth(selectedMonth(), -1)));
+$('following-month').addEventListener('click', () => changeMonth(shiftMonth(selectedMonth(), 1)));
+$('choose-month').replaceChildren(...months.map((month, index) => new Option(month, String(index + 1).padStart(2, '0'))));
+$('month-field').addEventListener('click', () => {
+  const [year, month] = selectedMonth().split('-');
+  $('choose-month').value = month;
+  $('choose-year').value = Number(year) + 543;
+  monthDialog.showModal();
+});
+$('month-form').addEventListener('submit', event => {
+  event.preventDefault();
+  changeMonth((Number($('choose-year').value) - 543) + '-' + $('choose-month').value);
+  monthDialog.close();
+});
+$('jump-current').addEventListener('click', () => {
+  changeMonth(today().slice(0, 7));
+  monthDialog.close();
+});
+$('jump-next').addEventListener('click', () => {
+  changeMonth(shiftMonth(today().slice(0, 7), 1));
+  monthDialog.close();
+});
+
+entryForm.addEventListener('change', event => {
+  if (event.target.name !== 'type') return;
+  const nextType = event.target.value;
+  const dateField = $('entry-date');
+  if (!formEntry && dateField.value === defaultDate(formType)) dateField.value = defaultDate(nextType);
+  formType = nextType;
+  refreshEntryFields(nextType, '');
+});
+entryForm.addEventListener('submit', event => {
+  event.preventDefault();
+  submitForm(entryForm, 'entry-error', async () => {
+    const type = entryForm.elements.type.value;
+    const collection = type === 'debt' ? 'debts' : 'transactions';
+    const id = formEntry?.id;
+    const date = $('entry-date').value;
+    const payload = {
+      kind: type,
+      title: $('entry-title').value.trim(),
+      amount: inputAmount($('entry-amount').value),
+      category: $('entry-category').value,
+      note: $('entry-note').value.trim(),
+      date
+    };
+    if (!payload.title) throw new Error('กรอกชื่อรายการ');
+    if (!payload.amount) throw new Error('กรอกจำนวนเงินมากกว่า 0 และใช้ทศนิยมได้ไม่เกิน 2 ตำแหน่ง');
+
+    await api('/api/' + collection + (id ? '/' + id : ''), id ? 'PUT' : 'POST', payload);
+    entryDialog.close();
+    showToast('บันทึกรายการแล้ว');
+    const month = date.slice(0, 7);
+    if (type === 'debt') {
+      state.dueMonth = month;
+      if (state.tab !== 'debts' && month !== shiftMonth(state.month, 1)) {
+        await navigate('debts');
+        return;
+      }
+    } else {
+      state.month = month;
+      state.filter = 'all';
+    }
+    await refresh();
+  });
+});
+
+actionForm.addEventListener('submit', event => {
+  event.preventDefault();
+  submitForm(actionForm, 'action-error', async () => {
+    const { action, entry } = formAction;
+    const debt = action.endsWith('-debt');
+    const base = '/api/' + (debt ? 'debts' : 'transactions') + '/' + entry.id;
+    if (action === 'pay-debt') await api(base + '/payment', 'PUT', { date: $('payment-date').value });
+    else if (action === 'undo-debt') await api(base + '/payment', 'DELETE');
+    else await api(base, 'DELETE');
+    actionDialog.close();
+    showToast({
+      'pay-debt': 'บันทึกการชำระและรายจ่ายแล้ว',
+      'undo-debt': 'ยกเลิกการชำระแล้ว',
+      'delete-debt': 'ลบหนี้แล้ว',
+      'delete-transaction': 'ลบรายการแล้ว'
+    }[action]);
+    await refresh();
+  });
+});
+
+content.addEventListener('click', async event => {
+  const target = event.target.closest('[data-action]');
+  if (!target) return;
+  const { action, id } = target.dataset;
+  if (action === 'filter') {
+    state.filter = id;
+    render();
+    content.querySelector('[data-action="filter"][data-id="' + id + '"]')?.focus();
+    return;
+  }
+  if (action === 'go-transactions') {
+    state.filter = 'all';
+    return navigate('transactions');
+  }
+  if (action === 'go-debts' || action === 'go-overdue') {
+    state.dueMonth = shiftMonth(state.month, 1);
+    await navigate('debts');
+    if (action === 'go-overdue') {
+      const firstOverdue = content.querySelector('#overdue-panel, .badge.overdue');
+      firstOverdue?.scrollIntoView({ block: 'nearest' });
+    }
+    return;
+  }
+  if (action === 'add-transaction') return openEntry('expense');
+  if (action === 'add-income') return openEntry('income');
+  if (action === 'add-debt') return openEntry('debt');
+  const isDebt = action.endsWith('-debt') && action !== 'show-linked-debt';
+  const entry = isDebt
+    ? [...state.data.debts, ...state.data.overdue].find(record => record.id === id)
+    : state.data.transactions.find(record => record.id === id);
+  if (!entry) return;
+  if (action === 'show-linked-debt') {
+    state.dueMonth = entry.dueDate.slice(0, 7);
+    return navigate('debts');
+  }
+  if (action.startsWith('edit-')) return openEntry(isDebt ? 'debt' : entry.kind, entry);
+  openAction(action, entry);
+});
+
+for (const link of document.querySelectorAll('.brand, [data-tab]')) {
+  link.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate(link.dataset.tab || 'overview');
+  });
+}
+window.addEventListener('popstate', matchLocation);
+window.addEventListener('hashchange', () => {
+  if (location.hash.slice(1) !== state.tab) matchLocation();
+});
+matchLocation();
