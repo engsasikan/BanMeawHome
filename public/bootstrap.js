@@ -1,6 +1,7 @@
 import { createAuthClient } from '@neon/auth';
 import { BetterAuthVanillaAdapter } from '@neon/auth/vanilla/adapters';
 import { isEmbeddedBrowser, authErrorMessage } from './auth-help.js';
+import { setupAppUpdates } from './app-updates.js';
 
 const $ = id => document.getElementById(id);
 function syncVisibleHeight() {
@@ -95,4 +96,5 @@ $('sign-out').addEventListener('click', async () => {
     location.replace(location.origin + '/');
   } catch (error) { $('sign-out').disabled = false; alert(error.message); }
 });
+setupAppUpdates();
 initialize();

@@ -15,6 +15,7 @@ const handlers = await Promise.all(['database.js', 'auth.js', 'household.js', 'p
 ));
 // Keep a page and its module imports on one release, including mobile browser caches.
 const release = createHash('sha256').update(JSON.stringify(assets) + handlers.join('\n')).digest('hex').slice(0, 16);
+assets.release = release;
 for (const filename of Object.keys(assets)) {
   if (!/\.(?:html|js|css)$/.test(filename)) continue;
   assets[filename] = assets[filename].replace(/(['"])(\/[a-z-]+\.(?:js|css))\1/g, (match, quote, path) =>

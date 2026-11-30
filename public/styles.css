@@ -1,3 +1,9 @@
+.app-update-banner { position:fixed; z-index:30; top:max(.75rem,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); width:min(42rem,calc(100% - 1.5rem)); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; padding:1rem; background:var(--surface); border:1px solid #cbb9f2; border-radius:1rem; box-shadow:0 6px 25px #24145326; color:var(--ink); }
+.app-update-banner > div { flex:1 1 14rem; min-width:0; }
+.app-update-banner p { font-size:.875rem; margin-top:.25rem; color:var(--muted); }
+.app-update-banner .button { min-height:2.8rem; flex-shrink:0; }
+@media(max-width:460px) { .app-update-banner .button { width:100%; justify-content:center; } }
+
 .household-page .home-toolbar { align-items:center; gap:1rem; }
 .household-page .home-toolbar h2 { overflow-wrap:anywhere; }
 .household-page .home-identity { min-width:0; }

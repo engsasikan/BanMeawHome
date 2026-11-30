@@ -204,6 +204,9 @@ function rejectWrite(request, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/app-version' && request.method === 'GET') {
+      return json({ version: assets.release });
+    }
     if (url.pathname === '/api/auth-config' && request.method === 'GET') {
       return json({ provider: env.AUTH_PROVIDER === 'sites' ? 'sites' : 'neon', baseUrl: env.NEON_AUTH_BASE_URL || null });
     }
