@@ -74,9 +74,9 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
   if (isPayment) {
     if (method === 'DELETE') {
       const result = await db.prepare('UPDATE debts SET paid_on = NULL WHERE id = ? AND owner_id = ? AND paid_on IS NOT NULL').bind(id, owner).run();
-      return result.meta.changes ? json({ updated: true }) : json({ error: 'รายการนี้ยังไม่ได้ชำระ' }, 409);
+      return result.meta.changes ? json({ updated: true }) : json({ error: 'รายการนี้ยังไม่มีการบันทึกการชำระ' }, 409);
     }
-    if (method !== 'PUT') return json({ error: 'ไม่รองรับคำสั่งนี้' }, 405);
+    if (method !== 'PUT') return json({ error: 'ระบบไม่รองรับการดำเนินการนี้' }, 405);
     const body = await request.json();
     if (!validDate(body?.date) || body.date > today()) {
       return json({ error: 'วันที่ชำระต้องเป็นวันนี้หรือวันที่ผ่านมาแล้ว' }, 400);
@@ -90,16 +90,16 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
       ? 'DELETE FROM debts WHERE id = ? AND owner_id = ? AND paid_on IS NULL'
       : 'DELETE FROM transactions WHERE id = ? AND owner_id = ?';
     const result = await db.prepare(sql).bind(id, owner).run();
-    return result.meta.changes ? json({ deleted: true }) : json({ error: 'ไม่พบรายการที่ลบได้' }, 409);
+    return result.meta.changes ? json({ deleted: true }) : json({ error: 'ไม่พบรายการที่สามารถลบได้' }, 409);
   }
 
   const creating = method === 'POST' && !id;
-  if (!creating && !(method === 'PUT' && id)) return json({ error: 'ไม่รองรับคำสั่งนี้' }, 405);
+  if (!creating && !(method === 'PUT' && id)) return json({ error: 'ระบบไม่รองรับการดำเนินการนี้' }, 405);
 
   const body = await request.json();
   const entry = cleanEntry(body);
   if (!entry || (!isDebt && !['income', 'expense'].includes(body.kind))) {
-    return json({ error: 'กรอกชื่อรายการ จำนวนเงิน หมวดหมู่ และวันที่ให้ครบ' }, 400);
+    return json({ error: 'กรุณาระบุชื่อรายการ จำนวนเงิน หมวดหมู่ และวันที่ให้ครบ' }, 400);
   }
 
   const { title, amount, category, date, note } = entry;
@@ -120,7 +120,7 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
 
   const result = await statement.run();
   return result.meta.changes ? json({ id: entryId }, creating ? 201 : 200)
-    : json({ error: 'ไม่พบรายการที่แก้ไขได้' }, 409);
+    : json({ error: 'ไม่พบรายการที่สามารถแก้ไขได้' }, 409);
 }
 
 async function handleApi(request, url, env) {
@@ -145,7 +145,7 @@ async function handleApi(request, url, env) {
   }
 
   const match = url.pathname.match(/^\/api\/(transactions|debts)(?:\/([0-9a-f-]{36})(\/payment)?)?$/);
-  if (!match || (match[3] && match[1] !== 'debts')) return json({ error: 'ไม่พบหน้านี้' }, 404);
+  if (!match || (match[3] && match[1] !== 'debts')) return json({ error: 'ไม่พบหน้าที่ระบุ' }, 404);
 
   const rejected = rejectWrite(request, url);
   if (rejected) return rejected;
@@ -174,9 +174,9 @@ export default {
         return await handleApi(request, url, env);
       } catch (error) {
         if (error instanceof SyntaxError) return json({ error: 'รูปแบบข้อมูลไม่ถูกต้อง' }, 400);
-        if (error?.code === '23505') return json({ error: 'มีรายการนี้อยู่แล้ว ลองโหลดข้อมูลล่าสุด' }, 409);
+        if (error?.code === '23505') return json({ error: 'มีรายการนี้อยู่แล้ว กรุณาโหลดข้อมูลล่าสุด' }, 409);
         console.error('Ledger operation failed', error?.code || 'database_error');
-        return json({ error: 'เชื่อมต่อสมุดการเงินไม่ได้ ลองอีกครั้ง' }, 500);
+        return json({ error: 'ไม่สามารถเชื่อมต่อข้อมูลการเงินได้ กรุณาดำเนินการอีกครั้ง' }, 500);
       }
     }
 

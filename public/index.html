@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#19163b">
-  <meta name="description" content="สมุดรายรับรายจ่ายและหนี้ที่ต้องชำระเดือนหน้า">
+  <meta name="description" content="สมุดรายรับรายจ่ายและหนี้ที่ต้องชำระเดือนถัดไป">
   <title>BanMeaw Money</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/bootstrap.js"></script>
@@ -13,12 +13,12 @@
   <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
     <div class="auth-card">
       <span class="auth-brand">บ้านแมว · BanMeaw Money</span>
-      <h1 id="auth-title">เรื่องเงินและของใช้<br>จัดการได้ในบ้านเดียว</h1>
-      <p>รายรับรายจ่าย หนี้ที่หารกัน และของใช้ทั้งบ้าน</p>
+      <h1 id="auth-title">บริหารการเงิน<br>และทรัพย์สินภายในบ้าน</h1>
+      <p>บันทึกรายรับรายจ่าย ภาระหนี้สิน และวัสดุคงเหลือภายในบ้าน</p>
       <button type="button" class="button primary google-login" id="google-login" disabled><span class="google-letter" aria-hidden="true">G</span>เข้าสู่ระบบด้วย Google</button>
-      <p class="auth-hint">ครั้งแรกจะสร้างบัญชีให้ด้วย Google ของคุณ<br>ไม่ต้องมีบัญชี ChatGPT</p>
+      <p class="auth-hint">ระบบจะสร้างบัญชีผู้ใช้อัตโนมัติเมื่อเข้าสู่ระบบครั้งแรก<br>สามารถใช้งานได้โดยไม่ต้องมีบัญชี ChatGPT</p>
       <p id="auth-message" role="status">กำลังตรวจสอบการเข้าสู่ระบบ…</p>
-      <button type="button" class="button secondary" id="auth-retry" hidden>ลองอีกครั้ง</button>
+      <button type="button" class="button secondary" id="auth-retry" hidden>ดำเนินการอีกครั้ง</button>
     </div>
   </section>
   <div class="app-shell" id="app-shell" hidden>
@@ -29,12 +29,12 @@
       </a>
       <nav class="nav">
         <a class="nav-link" href="#overview" data-tab="overview"><span data-icon="grid"></span>ภาพรวม</a>
-        <a class="nav-link" href="#transactions" data-tab="transactions" aria-label="รายรับรายจ่าย"><span data-icon="list"></span><span class="nav-label-full">รายรับรายจ่าย</span><span class="nav-label-mobile" aria-hidden="true">เงิน</span></a>
-        <a class="nav-link" href="#debts" data-tab="debts" aria-label="หนี้ที่ต้องจ่าย"><span data-icon="calendar"></span><span class="nav-label-full">หนี้ที่ต้องจ่าย</span><span class="nav-label-mobile" aria-hidden="true">หนี้ฉัน</span></a>
-        <a class="nav-link" href="#plans" data-tab="plans" aria-label="หนี้ร่วมและลูกหนี้"><span data-icon="users"></span><span class="nav-label-full">หนี้ร่วม / ลูกหนี้</span><span class="nav-label-mobile" aria-hidden="true">หนี้ร่วม</span></a>
-        <a class="nav-link" href="#household" data-tab="household" aria-label="บ้านของเราและสต็อก"><span data-icon="home"></span><span class="nav-label-full">บ้านของเรา</span><span class="nav-label-mobile" aria-hidden="true">บ้าน</span></a>
+        <a class="nav-link" href="#transactions" data-tab="transactions" aria-label="รายรับรายจ่าย"><span data-icon="list"></span><span class="nav-label-full">รายรับรายจ่าย</span><span class="nav-label-mobile" aria-hidden="true">การเงิน</span></a>
+        <a class="nav-link" href="#debts" data-tab="debts" aria-label="ภาระหนี้สิน"><span data-icon="calendar"></span><span class="nav-label-full">ภาระหนี้สิน</span><span class="nav-label-mobile" aria-hidden="true">ภาระหนี้</span></a>
+        <a class="nav-link" href="#plans" data-tab="plans" aria-label="หนี้สินร่วมและลูกหนี้"><span data-icon="users"></span><span class="nav-label-full">หนี้สินร่วม / ลูกหนี้</span><span class="nav-label-mobile" aria-hidden="true">หนี้ร่วม</span></a>
+        <a class="nav-link" href="#household" data-tab="household" aria-label="ครัวเรือนและวัสดุคงเหลือ"><span data-icon="home"></span><span class="nav-label-full">ครัวเรือน</span><span class="nav-label-mobile" aria-hidden="true">ครัวเรือน</span></a>
       </nav>
-      <div class="sidebar-footer"><span data-icon="lock"></span>สมุดการเงินส่วนตัว</div>
+      <div class="sidebar-footer"><span data-icon="lock"></span>บัญชีการเงินส่วนบุคคล</div>
     </aside>
 
     <main class="main" id="main">
@@ -42,7 +42,7 @@
       <header class="topbar">
         <div class="page-heading">
           <h1 id="page-title">ภาพรวมการเงิน</h1>
-          <p id="page-subtitle">สรุปรายรับ รายจ่าย และยอดหนี้ที่ต้องเตรียม</p>
+          <p id="page-subtitle">สรุปรายรับ รายจ่าย และภาระหนี้สินที่ต้องชำระ</p>
         </div>
         <div class="header-actions">
           <div class="month-picker" aria-label="เลือกเดือน">
@@ -55,10 +55,10 @@
       </header>
       <div id="notice" class="notice" role="alert" hidden>
         <span id="notice-text"></span>
-        <button class="button subtle" id="retry" type="button">ลองอีกครั้ง</button>
+        <button class="button subtle" id="retry" type="button">ดำเนินการอีกครั้ง</button>
       </div>
       <div id="content" class="page-content" aria-busy="true">
-        <div class="loading"><span></span>กำลังเปิดสมุดการเงิน</div>
+        <div class="loading"><span></span>กำลังโหลดข้อมูลการเงิน</div>
       </div>
     </main>
   </div>
@@ -74,8 +74,8 @@
         <div class="field"><label for="choose-year">ปี (พ.ศ.)</label><input id="choose-year" type="number" min="2543" max="2642" required></div>
       </div>
       <div class="dialog-actions">
-        <button class="button secondary" type="button" id="jump-current">เดือนนี้</button>
-        <button class="button secondary" type="button" id="jump-next">เดือนหน้า</button>
+        <button class="button secondary" type="button" id="jump-current">เดือนปัจจุบัน</button>
+        <button class="button secondary" type="button" id="jump-next">เดือนถัดไป</button>
         <button class="button primary" type="submit">แสดงเดือน</button>
       </div>
     </form>
@@ -91,7 +91,7 @@
         <legend class="sr-only">ประเภทรายการ</legend>
         <label><input type="radio" name="type" value="expense" checked><span>รายจ่าย</span></label>
         <label><input type="radio" name="type" value="income"><span>รายรับ</span></label>
-        <label><input type="radio" name="type" value="debt"><span>หนี้ที่ต้องจ่าย</span></label>
+        <label><input type="radio" name="type" value="debt"><span>ภาระหนี้สิน</span></label>
       </fieldset>
       <div class="field"><label for="entry-title">ชื่อรายการ</label><input id="entry-title" type="text" maxlength="100" required placeholder="เช่น ค่าอาหาร"></div>
       <div class="form-row">
@@ -101,7 +101,7 @@
       <div class="field"><label for="entry-category">หมวดหมู่</label><select id="entry-category" required></select></div>
       <div class="field"><label for="entry-note">หมายเหตุ <span>(ไม่บังคับ)</span></label><textarea id="entry-note" rows="2" maxlength="500" placeholder="เพิ่มรายละเอียด"></textarea></div>
       <p class="form-error" id="entry-error" role="alert" hidden></p>
-      <div class="field" id="entry-card-field" hidden><label for="entry-card">บัตรที่เกิดหนี้ <span>(ไม่บังคับ)</span></label><input id="entry-card" type="text" maxlength="80" list="known-cards" autocomplete="off" placeholder="เช่น KTC เลขท้าย 1234"><datalist id="known-cards"></datalist><p class="item-note">ใช้ชื่อเรียกบัตรและเลขท้าย 4 หลัก เพื่อแยกบัตรแต่ละใบ</p></div>
+      <div class="field" id="entry-card-field" hidden><label for="entry-card">บัตรที่เกี่ยวข้อง <span>(ไม่บังคับ)</span></label><input id="entry-card" type="text" maxlength="80" list="known-cards" autocomplete="off" placeholder="เช่น KTC หมายเลขท้าย 1234"><datalist id="known-cards"></datalist><p class="item-note">ระบุชื่อบัตรและหมายเลข 4 หลักสุดท้ายเพื่อจำแนกบัตรแต่ละใบ</p></div>
       <div class="dialog-actions">
         <button type="button" class="button secondary close-dialog">ยกเลิก</button>
         <button type="submit" class="button primary">บันทึกรายการ</button>

@@ -33,25 +33,25 @@ async function handlePlans(request, url, db, user) {
   if (kind === 'receivables') {
     if (action === 'payment' && ['PUT', 'DELETE'].includes(method)) {
       if (method === 'PUT' && (!validDate(body.date) || body.date > today())) return homeError('วันที่รับคืนต้องไม่เกินวันนี้');
-      return homeChange(db.prepare('UPDATE receivables SET paid_on = ? WHERE id = ? AND owner_id = ? AND paid_on IS ' + (method === 'PUT' ? 'NULL' : 'NOT NULL')).bind(method === 'PUT' ? body.date : null, id, user), 'สถานะเปลี่ยนแล้ว ลองโหลดใหม่');
+      return homeChange(db.prepare('UPDATE receivables SET paid_on = ? WHERE id = ? AND owner_id = ? AND paid_on IS ' + (method === 'PUT' ? 'NULL' : 'NOT NULL')).bind(method === 'PUT' ? body.date : null, id, user), 'สถานะมีการเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่');
     }
     if (!id && method === 'POST') {
       const entry = cleanEntry({ ...body, category: 'ลูกหนี้' });
       const person = homeText(body.person, 80);
-      if (!entry || !person) return homeError('กรอกชื่อลูกหนี้ รายการ ยอดเงิน และกำหนดคืนให้ครบ');
-      return homeChange(db.prepare('INSERT INTO receivables(id, owner_id, person, title, amount, due_on, note) VALUES(?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), user, person, entry.title, entry.amount, entry.date, entry.note), 'บันทึกไม่ได้', 201);
+      if (!entry || !person) return homeError('กรุณาระบุชื่อลูกหนี้ รายการ ยอดเงิน และวันครบกำหนดชำระคืนให้ครบ');
+      return homeChange(db.prepare('INSERT INTO receivables(id, owner_id, person, title, amount, due_on, note) VALUES(?, ?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), user, person, entry.title, entry.amount, entry.date, entry.note), 'ไม่สามารถบันทึกรายการได้', 201);
     }
-    return homeError('ไม่รองรับคำสั่งนี้', 405);
+    return homeError('ระบบไม่รองรับการดำเนินการนี้', 405);
   }
   const home = await currentHousehold(db, user);
-  if (!home) return homeError('สร้างหรือเข้าร่วมบ้านก่อน', 403);
+  if (!home) return homeError('กรุณาสร้างหรือเข้าร่วมครัวเรือนก่อนดำเนินการ', 403);
   if (action?.startsWith('shares/') && ['PUT', 'DELETE'].includes(method)) {
     if (method === 'PUT' && (!validDate(body.date) || body.date > today())) return homeError('วันที่ชำระต้องไม่เกินวันนี้');
     // A member can mark their own payment; the owner or creator can record it for them.
     return homeChange(db.prepare(`UPDATE shared_debt_shares SET paid_on = ? WHERE debt_id = ? AND user_id = ?
       AND paid_on IS ${method === 'PUT' ? 'NULL' : 'NOT NULL'} AND EXISTS
       (SELECT 1 FROM shared_debts WHERE id = ? AND home_id = ? AND (? = ? OR creator_id = ? OR ? = ?))`)
-      .bind(method === 'PUT' ? body.date : null, id, target, id, home.id, user, target, user, home.owner_id, user), 'ไม่พบรายการที่คุณเปลี่ยนสถานะได้');
+      .bind(method === 'PUT' ? body.date : null, id, target, id, home.id, user, target, user, home.owner_id, user), 'ไม่พบรายการที่ท่านมีสิทธิ์เปลี่ยนสถานะ');
   }
   if (!id && method === 'POST') {
     const entry = cleanEntry({ ...body, category: 'หนี้ร่วม' });
@@ -62,7 +62,7 @@ async function handlePlans(request, url, db, user) {
     if (!entry || !Array.isArray(shares) || !shares.length || shares.length > members.length ||
       new Set(shares.map(s => s.userId)).size !== shares.length ||
       shares.some(s => !members.some(m => m.id === s.userId) || !numberInRange(s.amount, 0, maxAmount)) ||
-      shares.reduce((sum, s) => sum + s.amount, 0) !== entry.amount) return homeError('ยอดหารรวมต้องเท่ากับยอดหนี้ และเลือกสมาชิกในบ้านให้ถูกต้อง');
+      shares.reduce((sum, s) => sum + s.amount, 0) !== entry.amount) return homeError('ยอดจัดสรรรวมต้องเท่ากับยอดหนี้ และเลือกสมาชิกในบ้านให้ถูกต้อง');
     const debtId = crypto.randomUUID();
     await db.batch([
       db.prepare('INSERT INTO shared_debts(id, home_id, creator_id, title, amount, due_on, note, card_label) VALUES(?, ?, ?, ?, ?, ?, ?, ?)').bind(debtId, home.id, user, entry.title, entry.amount, entry.date, entry.note, card.trim()),
@@ -70,5 +70,5 @@ async function handlePlans(request, url, db, user) {
     ]);
     return json({ id: debtId }, 201);
   }
-  return homeError('ไม่รองรับคำสั่งนี้', 405);
+  return homeError('ระบบไม่รองรับการดำเนินการนี้', 405);
 }

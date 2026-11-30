@@ -62,91 +62,91 @@ async function createHousehold(request, db, user) {
   const body = await request.json();
   const name = homeText(body?.name, 60);
   const alias = homeText(body?.alias, 40);
-  if (!name || !alias) return homeError('กรอกชื่อบ้านและชื่อของคุณ');
+  if (!name || !alias) return homeError('กรุณาระบุชื่อครัวเรือนและชื่อผู้ใช้งาน');
   const statement = db.prepare(`INSERT INTO households (id, name, owner_id, owner_name)
     SELECT ?, ?, ?, ? WHERE NOT EXISTS (
       SELECT 1 FROM households WHERE owner_id = ? OR partner_id = ?
     ) AND NOT EXISTS (SELECT 1 FROM household_members WHERE user_id = ?)`)
     .bind(crypto.randomUUID(), name, user, alias, user, user, user);
-  return homeChange(statement, 'บัญชีนี้อยู่ในบ้านแล้ว', 201);
+  return homeChange(statement, 'บัญชีนี้เป็นสมาชิกครัวเรือนอยู่แล้ว', 201);
 }
 
 async function joinHousehold(request, db, user) {
   const body = await request.json();
   const alias = homeText(body?.alias, 40);
   const code = homeText(body?.code, 40).toLowerCase().replace(/[\s-]+/g, '');
-  if (!alias || !/^[a-f0-9]{20}$/.test(code)) return homeError('กรอกชื่อของคุณและรหัสเข้าบ้านให้ครบ');
+  if (!alias || !/^[a-f0-9]{20}$/.test(code)) return homeError('กรุณาระบุชื่อผู้ใช้งานและรหัสเชิญเข้าร่วมให้ครบ');
   const hash = await hashHouseholdInvite(code);
   const statement = db.prepare(`INSERT OR IGNORE INTO household_members(user_id, home_id, name)
     SELECT ?, id, ? FROM households WHERE invite_hash = ? AND invite_expires > ? AND owner_id <> ?
       AND NOT EXISTS (SELECT 1 FROM households WHERE owner_id = ? OR partner_id = ?)
       AND NOT EXISTS (SELECT 1 FROM household_members WHERE user_id = ?)`
   ).bind(user, alias, hash, Date.now(), user, user, user, user);
-  return homeChange(statement, 'รหัสหมดอายุ ใช้ไปแล้ว หรือบัญชีนี้อยู่ในบ้านแล้ว', 201);
+  return homeChange(statement, 'รหัสเชิญหมดอายุหรือไม่ถูกต้อง หรือบัญชีนี้เป็นสมาชิกครัวเรือนอยู่แล้ว', 201);
 }
 
 async function makeHouseholdInvite(db, home, user) {
-  if (home.owner_id !== user) return homeError('ให้เจ้าของบ้านเป็นคนออกรหัส', 403);
+  if (home.owner_id !== user) return homeError('เฉพาะผู้ดูแลครัวเรือนเท่านั้นที่สามารถสร้างรหัสเชิญได้', 403);
   const code = householdHex(crypto.getRandomValues(new Uint8Array(10)));
   const expires = Date.now() + inviteDuration;
   const statement = db.prepare(`UPDATE households SET invite_hash = ?, invite_expires = ?
     WHERE id = ? AND owner_id = ?`
   ).bind(await hashHouseholdInvite(code), expires, home.id, user);
   const result = await statement.run();
-  return result.meta.changes ? json({ code, expires }, 201) : homeError('ไม่พบบ้านนี้', 409);
+  return result.meta.changes ? json({ code, expires }, 201) : homeError('ไม่พบครัวเรือนที่ระบุ', 409);
 }
 
 async function changeSplit(request, db, home, user, id, isSettlement) {
   const method = request.method;
   if (isSettlement) {
     const body = await request.json();
-    if (!numberInRange(body?.revision, 0, Number.MAX_SAFE_INTEGER)) return homeError('เปิดรายการใหม่แล้วลองอีกครั้ง');
+    if (!numberInRange(body?.revision, 0, Number.MAX_SAFE_INTEGER)) return homeError('กรุณาเปิดรายการใหม่และดำเนินการอีกครั้ง');
     const settle = method === 'PUT';
     const condition = settle ? 'settled_on IS NULL' : 'settled_on IS NOT NULL';
     const statement = db.prepare(`UPDATE household_splits SET settled_on = ?, revision = revision + 1
       WHERE id = ? AND home_id = ? AND revision = ? AND ${condition}`
     ).bind(settle ? today() : null, id, home.id, body.revision);
-    return homeChange(statement, 'สถานะรายการเปลี่ยนแล้ว ลองโหลดใหม่');
+    return homeChange(statement, 'สถานะรายการมีการเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่');
   }
 
   if (method === 'DELETE') {
     const body = await request.json();
-    if (!numberInRange(body?.revision, 0, Number.MAX_SAFE_INTEGER)) return homeError('เปิดรายการใหม่แล้วลองอีกครั้ง');
+    if (!numberInRange(body?.revision, 0, Number.MAX_SAFE_INTEGER)) return homeError('กรุณาเปิดรายการใหม่และดำเนินการอีกครั้ง');
     return homeChange(db.prepare(`DELETE FROM household_splits
       WHERE id = ? AND home_id = ? AND revision = ? AND settled_on IS NULL`).bind(id, home.id, body.revision),
-    'ไม่พบรายการที่ลบได้ ลองโหลดใหม่');
+    'ไม่พบรายการที่สามารถลบได้ กรุณาโหลดข้อมูลใหม่');
   }
 
   const members = await householdMembers(db, home);
-  if (members.length !== 2) return homeError('การหารคนละครึ่งใช้กับบ้านสองคน ใช้เมนูหนี้ร่วมสำหรับหลายคน', 409);
+  if (members.length !== 2) return homeError('การแบ่งค่าใช้จ่ายเท่ากันรองรับสมาชิกสองคน สำหรับสมาชิกหลายคน กรุณาใช้เมนูหนี้สินร่วม', 409);
   const body = await request.json();
   const title = homeText(body?.title, 100);
   const payer = body?.payer === 'me' ? user : body?.payer === 'other'
     ? members.find(m => m.id !== user)?.id : null;
   if (!title || !payer || !numberInRange(body?.amount, 2, maxAmount) ||
       !validDate(body?.date) || body.date > today()) {
-    return homeError('กรอกชื่อรายการ ผู้จ่าย วันที่ และยอดตั้งแต่ 0.02 บาท');
+    return homeError('กรุณาระบุชื่อรายการ ผู้ชำระเงิน วันที่ และยอดตั้งแต่ 0.02 บาท');
   }
   const fields = [title, body.amount, payer, body.date];
   if (method === 'POST') {
     return homeChange(db.prepare(`INSERT INTO household_splits
       (title, amount, payer_id, occurred_on, id, home_id) VALUES (?, ?, ?, ?, ?, ?)`
-    ).bind(...fields, crypto.randomUUID(), home.id), 'เพิ่มรายการไม่ได้', 201);
+    ).bind(...fields, crypto.randomUUID(), home.id), 'ไม่สามารถเพิ่มรายการได้', 201);
   }
-  if (!numberInRange(body.revision, 0, Number.MAX_SAFE_INTEGER)) return homeError('เปิดรายการใหม่แล้วลองอีกครั้ง');
+  if (!numberInRange(body.revision, 0, Number.MAX_SAFE_INTEGER)) return homeError('กรุณาเปิดรายการใหม่และดำเนินการอีกครั้ง');
   return homeChange(db.prepare(`UPDATE household_splits
     SET title = ?, amount = ?, payer_id = ?, occurred_on = ?, revision = revision + 1
     WHERE id = ? AND home_id = ? AND revision = ? AND settled_on IS NULL`
-  ).bind(...fields, id, home.id, body.revision), 'รายการเปลี่ยนแล้ว ลองโหลดใหม่');
+  ).bind(...fields, id, home.id, body.revision), 'รายการมีการเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่');
 }
 
 async function changeStock(request, db, home, id, adjust) {
   const method = request.method;
   if (method === 'DELETE') {
     const body = await request.json();
-    if (!numberInRange(body?.revision, 0, Number.MAX_SAFE_INTEGER)) return homeError('เปิดรายการใหม่แล้วลองอีกครั้ง');
+    if (!numberInRange(body?.revision, 0, Number.MAX_SAFE_INTEGER)) return homeError('กรุณาเปิดรายการใหม่และดำเนินการอีกครั้ง');
     return homeChange(db.prepare('DELETE FROM household_stock WHERE id = ? AND home_id = ? AND revision = ?')
-      .bind(id, home.id, body.revision), 'รายการเปลี่ยนแล้ว ลองโหลดใหม่');
+      .bind(id, home.id, body.revision), 'รายการมีการเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่');
   }
 
   const body = await request.json();
@@ -155,7 +155,7 @@ async function changeStock(request, db, home, id, adjust) {
     const statement = db.prepare(`UPDATE household_stock SET quantity = quantity + ?, revision = revision + 1
       WHERE id = ? AND home_id = ? AND quantity + ? BETWEEN 0 AND ?`
     ).bind(body.delta, id, home.id, body.delta, stockLimit);
-    return homeChange(statement, 'ปรับสต๊อกไม่ได้ ลองโหลดรายการล่าสุด');
+    return homeChange(statement, 'ไม่สามารถปรับจำนวนวัสดุคงเหลือได้ กรุณาโหลดข้อมูลล่าสุด');
   }
 
   const title = homeText(body?.title, 100);
@@ -164,21 +164,21 @@ async function changeStock(request, db, home, id, adjust) {
   if (!title || !unit || !numberInRange(body?.quantity, 0, stockLimit) ||
       (body.lowAt !== null && !numberInRange(body.lowAt, 0, stockLimit)) ||
       (barcode !== null && !/^[0-9A-Za-z-]{1,40}$/.test(barcode))) {
-    return homeError('ตรวจชื่อของ จำนวน หน่วย และข้อมูลบาร์โค้ด');
+    return homeError('กรุณาตรวจสอบชื่อวัสดุ จำนวน หน่วย และบาร์โค้ด');
   }
   const fields = [title, body.quantity, unit, body.lowAt, barcode];
   if (method === 'POST') {
     const insert = db.prepare(`INSERT OR IGNORE INTO household_stock
       (title, quantity, unit, low_at, barcode, id, home_id) VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).bind(...fields, crypto.randomUUID(), home.id);
-    return homeChange(insert, 'มีบาร์โค้ดนี้ในสต๊อกแล้ว', 201);
+    return homeChange(insert, 'มีรายการวัสดุที่ใช้บาร์โค้ดนี้อยู่แล้ว', 201);
   }
-  if (!numberInRange(body.revision, 0, Number.MAX_SAFE_INTEGER)) return homeError('เปิดรายการใหม่แล้วลองอีกครั้ง');
+  if (!numberInRange(body.revision, 0, Number.MAX_SAFE_INTEGER)) return homeError('กรุณาเปิดรายการใหม่และดำเนินการอีกครั้ง');
   const update = db.prepare(`UPDATE OR IGNORE household_stock
     SET title = ?, quantity = ?, unit = ?, low_at = ?, barcode = ?, revision = revision + 1
     WHERE id = ? AND home_id = ? AND revision = ?`
   ).bind(...fields, id, home.id, body.revision);
-  return homeChange(update, 'รายการถูกแก้ไขหรือมีบาร์โค้ดนี้อยู่แล้ว ลองโหลดใหม่');
+  return homeChange(update, 'รายการถูกแก้ไขหรือมีบาร์โค้ดนี้อยู่แล้ว กรุณาโหลดข้อมูลใหม่');
 }
 
 async function handleHousehold(request, url, db, user) {
@@ -189,11 +189,11 @@ async function handleHousehold(request, url, db, user) {
 
   const home = await currentHousehold(db, user);
   if (path === '' && method === 'GET') return readHousehold(db, home, user);
-  if (!home) return homeError('สร้างหรือเข้าร่วมบ้านก่อน', 403);
+  if (!home) return homeError('กรุณาสร้างหรือเข้าร่วมครัวเรือนก่อนดำเนินการ', 403);
   if (path === '/invite' && method === 'POST') return makeHouseholdInvite(db, home, user);
 
   const match = path.match(/^\/(splits|stock)(?:\/([0-9a-f-]{36})(?:\/(settle|reopen|adjust))?)?$/);
-  if (!match) return homeError('ไม่พบหน้านี้', 404);
+  if (!match) return homeError('ไม่พบหน้าที่ระบุ', 404);
   const [, collection, id, action] = match;
   const standard = action === undefined && (id ? method === 'PUT' || method === 'DELETE' : method === 'POST');
   if (collection === 'splits') {
@@ -203,5 +203,5 @@ async function handleHousehold(request, url, db, user) {
     const adjust = action === 'adjust' && method === 'POST';
     if (standard || adjust) return changeStock(request, db, home, id, adjust);
   }
-  return homeError('ไม่รองรับคำสั่งนี้', 405);
+  return homeError('ระบบไม่รองรับการดำเนินการนี้', 405);
 }

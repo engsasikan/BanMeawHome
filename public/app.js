@@ -23,11 +23,11 @@ const categories = {
   debt: ['บัตรเครดิต', 'ผ่อนสินค้า', 'ผ่อนรถ', 'สินเชื่อ', 'ยืมเงิน', 'อื่น ๆ']
 };
 const tabs = {
-  overview: ['ภาพรวมการเงิน', 'สรุปรายรับ รายจ่าย และยอดหนี้ที่ต้องเตรียม'],
-  transactions: ['รายรับรายจ่าย', 'ดูและแก้ไขรายการที่บันทึกไว้ตามเดือน'],
-  debts: ['หนี้ที่ต้องจ่าย', 'ดูวันครบกำหนดและบันทึกการชำระ'],
-  household: ['บ้านของเรา', 'จัดการสมาชิก ค่าใช้จ่ายร่วม และของที่มีในบ้าน'],
-  plans: ['หนี้ร่วมและลูกหนี้', 'แบ่งยอดที่ต้องจ่าย และติดตามเงินที่คนอื่นต้องคืนเรา']
+  overview: ['ภาพรวมการเงิน', 'สรุปรายรับ รายจ่าย และภาระหนี้สินที่ต้องชำระ'],
+  transactions: ['รายรับรายจ่าย', 'ตรวจสอบและแก้ไขรายการรายรับรายจ่ายประจำเดือน'],
+  debts: ['ภาระหนี้สิน', 'ตรวจสอบวันครบกำหนดและบันทึกการชำระหนี้'],
+  household: ['ครัวเรือน', 'จัดการสมาชิก ค่าใช้จ่ายร่วม และวัสดุคงเหลือภายในบ้าน'],
+  plans: ['หนี้สินร่วมและลูกหนี้', 'จัดสรรภาระหนี้ร่วมและติดตามยอดเงินที่ต้องได้รับคืน']
 };
 
 const icons = {
@@ -54,6 +54,11 @@ const icons = {
   check: '<path d="m5 12 4 4L19 6"/>',
   undo: '<path d="M8 4 4 8l4 4M4 8h10a5 5 0 0 1 0 10h-3"/>'
 };
+
+function categoryLabel(value) {
+  const labels = { 'เดินทาง': 'การเดินทาง', 'ที่พักและบิล': 'ที่พักและค่าสาธารณูปโภค', 'ของใช้': 'ของใช้ส่วนบุคคล', 'ช้อปปิ้ง': 'การซื้อสินค้า', 'ผ่อนสินค้า': 'ค่างวดสินค้า', 'ผ่อนรถ': 'ค่างวดยานพาหนะ', 'ยืมเงิน': 'เงินยืม' };
+  return Object.hasOwn(labels, value) ? labels[value] : value;
+}
 
 function icon(name) {
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icons[name] + '</svg>';
@@ -141,24 +146,24 @@ function renderRows(entries, debt, full = false) {
     const paidDate = entry.paidOn ? shortDate.format(new Date(entry.paidOn + 'T00:00:00Z')) : '';
     const status = debt
       ? '<span class="badge ' + (paidDate ? 'paid' : overdue ? 'overdue' : '') + '">' +
-        (paidDate ? 'ชำระแล้ว ' + paidDate : overdue ? 'เลยกำหนด' : 'รอชำระ') + '</span>'
+        (paidDate ? 'ชำระแล้ว ' + paidDate : overdue ? 'เกินกำหนดชำระ' : 'รอชำระ') + '</span>'
       : '';
     let actions = '';
     if (full && debt && paidDate) {
       actions = button('undo-debt', icon('undo') + 'ยกเลิกการชำระ', 'secondary', ' data-id="' + escapeText(entry.id) + '"');
     } else if (full && debt) {
       actions = button('pay-debt', icon('check') + 'ชำระแล้ว', 'subtle', ' data-id="' + escapeText(entry.id) + '"') +
-        iconButton('edit-debt', 'edit', 'แก้ไขหนี้', entry.id) +
-        iconButton('delete-debt', 'trash', 'ลบหนี้', entry.id);
+        iconButton('edit-debt', 'edit', 'แก้ไขรายการหนี้', entry.id) +
+        iconButton('delete-debt', 'trash', 'ลบรายการหนี้', entry.id);
     } else if (full && !entry.linked) {
       actions = iconButton('edit-transaction', 'edit', 'แก้ไขรายการ', entry.id) +
         iconButton('delete-transaction', 'trash', 'ลบรายการ', entry.id);
     } else if (full && entry.linked) {
-      actions = button('show-linked-debt', 'ดูหนี้', 'secondary', ' data-id="' + escapeText(entry.id) + '"');
+      actions = button('show-linked-debt', 'ดูรายการหนี้', 'secondary', ' data-id="' + escapeText(entry.id) + '"');
     }
     return '<li class="item' + (actions ? ' has-actions' : '') + '"><span class="row-icon ' + tone + '">' +
       icon(debt ? 'calendar' : entry.kind) + '</span><div><div class="item-title">' + escapeText(entry.title) +
-      '</div><div class="item-meta">' + (debt ? 'ครบกำหนด ' : '') + dateLabel + ' · ' + escapeText(entry.category) + '</div>' +
+      '</div><div class="item-meta">' + (debt ? 'ครบกำหนด ' : '') + dateLabel + ' · ' + escapeText(categoryLabel(entry.category)) + '</div>' +
       (entry.card ? '<div class="item-meta">บัตร: ' + escapeText(entry.card) + '</div>' : '') +
       status + (entry.note && full ? '<div class="item-note">' + escapeText(entry.note) + '</div>' : '') +
       '</div><div class="item-amount ' + tone + '">' +
@@ -173,14 +178,14 @@ function panelHeading(title, subtitle, action) {
 }
 
 function debtStrip(debts) {
-  return '<div class="debt-strip"><div><span>ยอดที่ยังต้องจ่าย</span><strong>' + money(total(debts)) +
+  return '<div class="debt-strip"><div><span>ยอดคงค้างชำระ</span><strong>' + money(total(debts)) +
     '</strong><span>' + debts.length + ' รายการ</span></div><div class="strip-icon">' + icon('calendar') + '</div></div>';
 }
 
 function renderSpending(expenses) {
   const sum = total(expenses);
-  if (!sum) return '<section class="panel spending-panel">' + panelHeading('เงินหมดไปกับอะไร', longMonth.format(monthDate(state.month))) +
-    empty('expense', 'ยังไม่มีรายจ่ายในเดือนนี้', 'เมื่อบันทึกรายจ่าย จะแสดงสัดส่วนแต่ละหมวดที่นี่') + '</section>';
+  if (!sum) return '<section class="panel spending-panel">' + panelHeading('สัดส่วนรายจ่ายตามหมวดหมู่', longMonth.format(monthDate(state.month))) +
+    empty('expense', 'ยังไม่มีรายจ่ายในเดือนที่เลือก', 'ระบบจะแสดงสัดส่วนแต่ละหมวดเมื่อมีการบันทึกรายจ่าย') + '</section>';
   const groups = new Map();
   for (const entry of expenses) {
     const group = groups.get(entry.category) || { category: entry.category, amount: 0, count: 0 };
@@ -192,12 +197,12 @@ function renderSpending(expenses) {
   const remaining = 1000 - shares.reduce((n, s) => n + s.value, 0);
   [...shares].sort((a, b) => b.remainder - a.remainder || a.index - b.index).slice(0, remaining).forEach(s => s.value++);
   const percent = value => (value / 10).toLocaleString('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
-  return '<section class="panel spending-panel">' + panelHeading('เงินหมดไปกับอะไร', longMonth.format(monthDate(state.month)) + ' · รายจ่ายรวม ' + money(sum)) +
-    '<p class="spending-insight">จ่ายมากที่สุด: <strong>' + escapeText(rows[0].category) + '</strong> คิดเป็น <strong>' + percent(shares[0].value) + '</strong></p>' +
-    '<ol class="spending-list">' + rows.map((row, index) => '<li><div class="spending-heading"><span>' + escapeText(row.category) +
+  return '<section class="panel spending-panel">' + panelHeading('สัดส่วนรายจ่ายตามหมวดหมู่', longMonth.format(monthDate(state.month)) + ' · รายจ่ายรวม ' + money(sum)) +
+    '<p class="spending-insight">หมวดรายจ่ายสูงสุด: <strong>' + escapeText(categoryLabel(rows[0].category)) + '</strong> คิดเป็น <strong>' + percent(shares[0].value) + '</strong></p>' +
+    '<ol class="spending-list">' + rows.map((row, index) => '<li><div class="spending-heading"><span>' + escapeText(categoryLabel(row.category)) +
       '</span><strong>' + money(row.amount) + '</strong><b>' + percent(shares[index].value) + '</b></div><progress max="1000" value="' + shares[index].value +
-      '" aria-label="' + escapeText(row.category) + ' ' + percent(shares[index].value) + '"></progress><small>' + row.count + ' รายการ</small></li>').join('') +
-    '</ol><p class="item-note">เปอร์เซ็นต์เทียบกับรายจ่ายที่บันทึกทั้งหมดของเดือน รวมยอดชำระหนี้ส่วนตัวแล้ว ไม่รวมหนี้ที่ยังไม่ได้จ่ายและรายรับ ปรับเศษทศนิยมให้รวมเป็น 100%</p></section>';
+      '" aria-label="' + escapeText(categoryLabel(row.category)) + ' ' + percent(shares[index].value) + '"></progress><small>' + row.count + ' รายการ</small></li>').join('') +
+    '</ol><p class="item-note">คำนวณร้อยละจากรายจ่ายที่บันทึกในเดือนที่เลือก รวมการชำระหนี้ส่วนบุคคล ไม่รวมรายรับและหนี้ที่ยังไม่ชำระ โดยปรับเศษทศนิยมให้รวมเป็น 100%</p></section>';
 }
 
 function renderOverview(transactions, debts, income, expense, overdue) {
@@ -210,14 +215,14 @@ function renderOverview(transactions, debts, income, expense, overdue) {
     '</span></section><div class="summary-pair">' + stat('income', 'รายรับ', total(income), income.length) +
     stat('expense', 'รายจ่าย', total(expense), expense.length) + '</div></div>' +
     '<div class="dashboard-bottom"><section class="panel">' +
-    panelHeading('รายการล่าสุด', 'จากเดือนที่เลือก', button('go-transactions', 'ดูทั้งหมด', 'secondary')) +
+    panelHeading('รายการล่าสุด', 'ข้อมูลประจำเดือนที่เลือก', button('go-transactions', 'ดูทั้งหมด', 'secondary')) +
     (transactions.length ? renderRows(transactions.slice(0, 5), false) :
-      empty('receipt', 'ยังไม่มีรายรับรายจ่าย', 'เพิ่มรายการแรกเพื่อเริ่มจด', button('add-transaction', 'เพิ่มรายการ'))) +
-    '</section><section class="panel debt-panel">' + panelHeading(current ? 'หนี้เดือนหน้า' : 'หนี้เดือนถัดจากเดือนที่เลือก',
-      longMonth.format(monthDate(followingMonth)), button('go-debts', 'ดูหนี้', 'secondary')) +
+      empty('receipt', 'ยังไม่มีรายรับรายจ่าย', 'เพิ่มรายการแรกเพื่อเริ่มบันทึกข้อมูล', button('add-transaction', 'เพิ่มรายการ'))) +
+    '</section><section class="panel debt-panel">' + panelHeading(current ? 'หนี้ครบกำหนดเดือนถัดไป' : 'หนี้ครบกำหนดในเดือนถัดไป',
+      longMonth.format(monthDate(followingMonth)), button('go-debts', 'ดูรายการหนี้', 'secondary')) +
     debtStrip(unpaid) + (debts.length ? renderRows(debts.slice(0, 4), true) :
-      empty('calendar', 'ยังไม่มีหนี้ครบกำหนด', '', button('add-debt', 'เพิ่มหนี้'))) +
-    (overdue.length ? '<div class="list-tools">' + button('go-overdue', 'มีหนี้เลยกำหนด ' + overdue.length + ' รายการ', 'secondary') + '</div>' : '') +
+      empty('calendar', 'ยังไม่มีหนี้ครบกำหนด', '', button('add-debt', 'เพิ่มรายการหนี้'))) +
+    (overdue.length ? '<div class="list-tools">' + button('go-overdue', 'หนี้เกินกำหนด ' + overdue.length + ' รายการ', 'secondary') + '</div>' : '') +
     '</section></div>' + renderSpending(expense);
 }
 
@@ -232,7 +237,7 @@ function renderTransactions(transactions, income, expense) {
       '<button type="button" aria-pressed="' + (key === state.filter) + '" data-action="filter" data-id="' + key + '">' +
       label + '</button>').join('') + '</div>' +
     (list.length ? renderRows(list, false, true) :
-      empty('receipt', 'ยังไม่มีรายการในมุมมองนี้', '', button(state.filter === 'income' ? 'add-income' : 'add-transaction', 'เพิ่มรายการ'))) +
+      empty('receipt', 'ไม่พบรายการตามเงื่อนไขที่เลือก', '', button(state.filter === 'income' ? 'add-income' : 'add-transaction', 'เพิ่มรายการ'))) +
     '</section></div>';
 }
 
@@ -246,9 +251,9 @@ function renderDebts(debts, overdue) {
     debtStrip(unpaid) +
     (paid.length ? '<p class="period-label">' + icon('check') + 'ชำระแล้ว ' + paid.length + ' รายการ · ' + money(total(paid)) + '</p>' : '') +
     (debts.length ? renderRows(debts, true, true) :
-      empty('calendar', 'ยังไม่มีหนี้ครบกำหนดในเดือนนี้', '', button('add-debt', 'เพิ่มหนี้'))) + '</section>' +
+      empty('calendar', 'ยังไม่มีหนี้ครบกำหนดในเดือนที่เลือก', '', button('add-debt', 'เพิ่มรายการหนี้'))) + '</section>' +
     (otherOverdue.length ? '<section class="panel overdue-panel" id="overdue-panel">' +
-      panelHeading('หนี้เลยกำหนดจากเดือนอื่น', 'ยอดค้าง ' + money(total(otherOverdue))) +
+      panelHeading('หนี้เกินกำหนดจากเดือนก่อนหน้า', 'ยอดค้าง ' + money(total(otherOverdue))) +
       renderRows(otherOverdue, true, true) + '</section>' : '') + '</div>';
 }
 
@@ -261,7 +266,7 @@ function updateHeader() {
   const month = selectedMonth();
   $('page-title').textContent = tabs[tab][0];
   $('page-subtitle').textContent = tabs[tab][1];
-  $('add-label').textContent = tab === 'debts' ? 'เพิ่มหนี้' : 'เพิ่มรายการ';
+  $('add-label').textContent = tab === 'debts' ? 'เพิ่มรายการหนี้' : 'เพิ่มรายการ';
   document.querySelector('.month-picker').hidden = ['household', 'plans'].includes(tab);
   $('add-entry').hidden = ['household', 'plans'].includes(tab);
   $('month-label').textContent = shortMonth.format(monthDate(month));
@@ -278,7 +283,7 @@ function render() {
   updateHeader();
   content.setAttribute('aria-busy', String(state.loading));
   if (!state.data) {
-    content.innerHTML = state.loading ? '<div class="loading"><span></span>กำลังเปิดสมุดการเงิน</div>' : '';
+    content.innerHTML = state.loading ? '<div class="loading"><span></span>กำลังโหลดข้อมูลการเงิน</div>' : '';
     return;
   }
   const { transactions, debts, overdue } = state.data;
@@ -300,11 +305,11 @@ async function api(path, method = 'GET', data) {
   try {
     response = await fetch(path, options);
   } catch {
-    throw new Error('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง');
+    throw new Error('ไม่สามารถเชื่อมต่อได้ กรุณาดำเนินการอีกครั้ง');
   }
   const result = await response.json().catch(() => null);
   if (response.status === 401) window.banmeawAuth.expired();
-  if (!response.ok || !result) throw new Error(result?.error || 'เปิดสมุดการเงินไม่ได้ ลองโหลดหน้าใหม่');
+  if (!response.ok || !result) throw new Error(result?.error || 'ไม่สามารถโหลดข้อมูลการเงินได้ กรุณาโหลดหน้าใหม่');
   return result;
 }
 
@@ -387,12 +392,12 @@ function refreshEntryFields(type, category) {
   const debt = type === 'debt';
   $('entry-card-field').hidden = !debt;
   $('entry-card').disabled = !debt;
-  $('amount-label').textContent = debt ? 'ยอดที่ต้องจ่ายงวดนี้ (฿)' : 'จำนวนเงิน (฿)';
+  $('amount-label').textContent = debt ? 'ยอดชำระประจำงวด (฿)' : 'จำนวนเงิน (฿)';
   $('date-label').textContent = debt ? 'วันครบกำหนด' : 'วันที่ทำรายการ';
-  $('entry-title').placeholder = debt ? 'เช่น ค่างวดรถ' : type === 'income' ? 'เช่น เงินเดือน' : 'เช่น ค่าอาหาร';
+  $('entry-title').placeholder = debt ? 'เช่น ค่างวดยานพาหนะ' : type === 'income' ? 'เช่น เงินเดือน' : 'เช่น ค่าอาหาร';
   const select = $('entry-category');
   const available = categories[type].includes(category) || !category ? categories[type] : [...categories[type], category];
-  select.replaceChildren(...available.map(label => new Option(label, label)));
+  select.replaceChildren(...available.map(label => new Option(categoryLabel(label), label)));
   if (category) select.value = category;
 }
 
@@ -401,8 +406,8 @@ function openEntry(type, entry = null) {
   formEntry = entry;
   formType = type;
   showFormError('entry-error');
-  $('dialog-title').textContent = entry ? (type === 'debt' ? 'แก้ไขหนี้' : 'แก้ไขรายการ') :
-    (type === 'debt' ? 'เพิ่มหนี้ที่ต้องจ่าย' : 'เพิ่มรายการ');
+  $('dialog-title').textContent = entry ? (type === 'debt' ? 'แก้ไขรายการหนี้' : 'แก้ไขรายการ') :
+    (type === 'debt' ? 'เพิ่มภาระหนี้สิน' : 'เพิ่มรายการ');
   $('entry-types').hidden = type === 'debt';
   entryForm.elements.type.value = type;
   $('entry-title').value = entry?.title || '';
@@ -420,8 +425,8 @@ function openEntry(type, entry = null) {
 function openAction(action, entry) {
   const text = {
     'pay-debt': ['บันทึกการชำระ', 'บันทึก “' + entry.title + '” ' + money(entry.amount) + ' เป็นรายจ่ายตามวันที่ชำระ', 'ยืนยันการชำระ'],
-    'undo-debt': ['ยกเลิกการชำระ', 'ยอด “' + entry.title + '” จะกลับไปเป็นหนี้ค้าง และรายจ่ายที่ผูกไว้จะถูกนำออก', 'ยืนยันการยกเลิก'],
-    'delete-debt': ['ลบหนี้', 'ลบ “' + entry.title + '” ออกจากรายการหนี้หรือไม่', 'ลบหนี้'],
+    'undo-debt': ['ยกเลิกการชำระ', 'ยอดหนี้ “' + entry.title + '” จะกลับสู่สถานะค้างชำระ และระบบจะยกเลิกรายจ่ายที่เกี่ยวข้อง', 'ยืนยันการยกเลิก'],
+    'delete-debt': ['ลบรายการหนี้', 'ลบ “' + entry.title + '” ออกจากรายการหนี้หรือไม่', 'ลบรายการหนี้'],
     'delete-transaction': ['ลบรายการ', 'ลบ “' + entry.title + '” ออกจากรายรับรายจ่ายหรือไม่', 'ลบรายการ']
   }[action];
   formAction = { action, entry };
@@ -513,12 +518,12 @@ entryForm.addEventListener('submit', event => {
       card: type === 'debt' ? $('entry-card').value.trim() : '',
       date
     };
-    if (!payload.title) throw new Error('กรอกชื่อรายการ');
-    if (!payload.amount) throw new Error('กรอกจำนวนเงินมากกว่า 0 และใช้ทศนิยมได้ไม่เกิน 2 ตำแหน่ง');
+    if (!payload.title) throw new Error('กรุณาระบุชื่อรายการ');
+    if (!payload.amount) throw new Error('กรุณาระบุจำนวนเงินมากกว่า 0 และใช้ทศนิยมได้ไม่เกิน 2 ตำแหน่ง');
 
     await api('/api/' + collection + (id ? '/' + id : ''), id ? 'PUT' : 'POST', payload);
     entryDialog.close();
-    showToast('บันทึกรายการแล้ว');
+    showToast('บันทึกรายการสำเร็จ');
     const month = date.slice(0, 7);
     if (type === 'debt') {
       state.dueMonth = month;
@@ -545,10 +550,10 @@ actionForm.addEventListener('submit', event => {
     else await api(base, 'DELETE');
     actionDialog.close();
     showToast({
-      'pay-debt': 'บันทึกการชำระและรายจ่ายแล้ว',
-      'undo-debt': 'ยกเลิกการชำระแล้ว',
-      'delete-debt': 'ลบหนี้แล้ว',
-      'delete-transaction': 'ลบรายการแล้ว'
+      'pay-debt': 'บันทึกการชำระหนี้และรายจ่ายสำเร็จ',
+      'undo-debt': 'ยกเลิกการชำระสำเร็จ',
+      'delete-debt': 'ลบรายการหนี้สำเร็จ',
+      'delete-transaction': 'ลบรายการสำเร็จ'
     }[action]);
     await refresh();
   });
