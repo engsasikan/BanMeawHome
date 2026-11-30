@@ -166,6 +166,8 @@ function renderRows(entries, debt, full = false) {
       icon(debt ? 'calendar' : entry.kind) + '</span><div><div class="item-title">' + escapeText(entry.title) +
       '</div><div class="item-meta">' + (debt ? 'ครบกำหนด ' : '') + dateLabel + ' · ' + escapeText(categoryLabel(entry.category)) + '</div>' +
       (entry.card ? '<div class="item-meta">บัตร: ' + escapeText(entry.card) + '</div>' : '') +
+      (entry.paymentMethod ? '<div class="item-meta">วิธีชำระ: ' + ({ cash: 'เงินสด', qr: 'สแกนชำระ', card: 'บัตรเครดิต' }[entry.paymentMethod] || '') + '</div>' : '') +
+      (entry.purchasedOn ? '<div class="item-meta">วันที่ทำรายการ ' + shortDate.format(new Date(entry.purchasedOn + 'T00:00:00Z')) + '</div>' : '') +
       (debt && entry.scheduleType ? '<div class="item-meta">' + (entry.scheduleType === 'installment' ? 'ผ่อนชำระ งวดที่ ' + entry.installmentNo + '/' + entry.installmentTotal : 'รายการรายเดือน') + '</div>' : '') +
       status + (entry.note && full ? '<div class="item-note">' + escapeText(entry.note) + '</div>' : '') +
       '</div><div class="item-amount ' + tone + '">' +
@@ -423,7 +425,8 @@ function openEntry(type, entry = null) {
   refreshEntryFields(type, entry?.category);
   debtSettings.populate(entry);
   entryDialog.showModal();
-  $('entry-title').focus();
+  if (type === 'expense' && !entry) entryForm.querySelector('[name="paymentMethod"]:checked')?.focus();
+  else $('entry-title').focus();
 }
 
 function openAction(action, entry) {
@@ -502,9 +505,10 @@ entryForm.addEventListener('change', event => {
   if (event.target.name !== 'type') return;
   const nextType = event.target.value;
   const dateField = $('entry-date');
-  if (!formEntry && dateField.value === defaultDate(formType)) dateField.value = defaultDate(nextType);
+  if (!formEntry && ((formType === 'debt') !== (nextType === 'debt') || dateField.value === defaultDate(formType))) dateField.value = defaultDate(nextType);
   formType = nextType;
   refreshEntryFields(nextType, '');
+  debtSettings.populate(formEntry);
 });
 entryForm.addEventListener('submit', event => {
   event.preventDefault();
@@ -522,12 +526,17 @@ entryForm.addEventListener('submit', event => {
       card: type === 'debt' ? $('entry-card').value.trim() : '',
       date
     };
-    if (type === 'debt' && !id) Object.assign(payload, debtSettings.payload());
+    if ((type === 'debt' && !id) || type === 'expense') Object.assign(payload, debtSettings.payload());
     if (!payload.title) throw new Error('กรุณาระบุชื่อรายการ');
     if (!payload.amount) throw new Error('กรุณาระบุจำนวนเงินมากกว่า 0 และใช้ทศนิยมได้ไม่เกิน 2 ตำแหน่ง');
 
-    await api('/api/' + collection + (id ? '/' + id : ''), id ? 'PUT' : 'POST', payload);
+    const saved = await api('/api/' + collection + (id ? '/' + id : ''), id ? 'PUT' : 'POST', payload);
     entryDialog.close();
+    if (saved.debt) {
+      showToast('บันทึกเป็นหนี้บัตรสำเร็จ');
+      state.dueMonth = saved.dueDate.slice(0, 7);
+      await navigate('debts'); return;
+    }
     showToast('บันทึกรายการสำเร็จ');
     const month = date.slice(0, 7);
     if (type === 'debt') {

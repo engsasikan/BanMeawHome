@@ -10,16 +10,16 @@ function paymentMonth(start, offset) {
 function scheduledDebt(db, schedule, index) {
   const date = paymentDate(paymentMonth(schedule.starts_on, index), schedule.due_day);
   return db.prepare(`INSERT OR IGNORE INTO debts
-    (id, owner_id, title, amount, category, due_on, note, card_label, schedule_id, installment_no, installment_total, schedule_kind)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS
+    (id, owner_id, title, amount, category, due_on, note, card_label, schedule_id, installment_no, installment_total, schedule_kind, purchased_on)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS
     (SELECT 1 FROM debt_schedules WHERE id = ? AND owner_id = ? AND active = 1)`)
     .bind(crypto.randomUUID(), schedule.owner_id, schedule.title, Number(schedule.amount), schedule.category,
       date, schedule.note, schedule.card_label, schedule.id, index + 1,
-      schedule.kind === 'installment' ? Number(schedule.installment_count) : null, schedule.kind, schedule.id, schedule.owner_id);
+      schedule.kind === 'installment' ? Number(schedule.installment_count) : null, schedule.kind, schedule.purchased_on || null, schedule.id, schedule.owner_id);
 }
 async function materializeMonthly(db, owner, months) {
   const [schedules, existing] = await db.batch([
-    db.prepare("SELECT id, owner_id, kind, title, amount, category, note, card_label, card_id, due_day, starts_on, installment_count FROM debt_schedules WHERE owner_id = ? AND kind = 'monthly' AND active = 1").bind(owner),
+    db.prepare("SELECT id, owner_id, kind, title, amount, category, note, card_label, card_id, due_day, starts_on, installment_count, purchased_on FROM debt_schedules WHERE owner_id = ? AND kind = 'monthly' AND active = 1").bind(owner),
     db.prepare('SELECT schedule_id, installment_no FROM debts WHERE owner_id = ? AND schedule_id IS NOT NULL').bind(owner)
   ]);
   const known = new Set(existing.results.map(row => row.schedule_id + ':' + row.installment_no));
@@ -38,6 +38,7 @@ async function materializeMonthly(db, owner, months) {
   for (let offset = 0; offset < pending.length; offset += 50) await db.batch(pending.slice(offset, offset + 50));
 }
 async function createDebtSchedule(db, owner, body, entry) {
+  if (body.purchasedOn && !validDate(body.purchasedOn)) return json({ error: 'วันที่ทำรายการไม่ถูกต้อง' }, 400);
   const kind = body.scheduleType;
   if (!['installment', 'monthly'].includes(kind)) return json({ error: 'ประเภทรายการไม่ถูกต้อง' }, 400);
   const count = kind === 'installment' ? body.installmentCount : null;
@@ -56,14 +57,33 @@ async function createDebtSchedule(db, owner, body, entry) {
   if (!validDate(start) || (kind === 'installment' && paymentMonth(start, count - 1) > '2099-12')) return json({ error: 'ตารางชำระต้องอยู่ระหว่างปี ค.ศ. 2000 ถึง 2099' }, 400);
   const schedule = { id: crypto.randomUUID(), owner_id: owner, kind, title: entry.title, amount: entry.amount,
     category: entry.category, note: entry.note, card_label: cardName.trim(), card_id: cardId, due_day: dueDay,
-    starts_on: start, installment_count: count };
+    starts_on: start, installment_count: count, purchased_on: body.purchasedOn || null };
   const insert = db.prepare(`INSERT INTO debt_schedules
-    (id, owner_id, kind, title, amount, category, note, card_label, card_id, due_day, starts_on, installment_count)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(schedule.id, owner, kind, schedule.title, schedule.amount,
-      schedule.category, schedule.note, schedule.card_label, cardId, dueDay, start, count);
+    (id, owner_id, kind, title, amount, category, note, card_label, card_id, due_day, starts_on, installment_count, purchased_on)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(schedule.id, owner, kind, schedule.title, schedule.amount,
+      schedule.category, schedule.note, schedule.card_label, cardId, dueDay, start, count, schedule.purchased_on);
   // Create the series and its first payment atomically; monthly payments are generated as months are viewed.
   await db.batch([insert, ...Array.from({ length: count || 1 }, (_, i) => scheduledDebt(db, schedule, i))]);
   return json({ id: schedule.id, date: start, scheduled: true }, 201);
+}
+async function createCardPurchase(db, owner, body, entry) {
+  if (typeof body.cardId !== 'string' || !/^[0-9a-f-]{36}$/.test(body.cardId) || !/^(20\d{2})-(0[1-9]|1[0-2])$/.test(body.dueMonth || '')) return json({ error: 'กรุณาเลือกบัตรและเดือนที่ต้องชำระ' }, 400);
+  const { results } = await db.prepare('SELECT name, due_day FROM payment_cards WHERE id = ? AND owner_id = ?').bind(body.cardId, owner).all();
+  const card = results[0];
+  if (!card) return json({ error: 'ไม่พบบัตรที่ท่านมีสิทธิ์ใช้งาน' }, 400);
+  const dueDate = paymentDate(body.dueMonth, Number(card.due_day));
+  if (dueDate < entry.date) return json({ error: 'วันครบกำหนดต้องไม่อยู่ก่อนวันที่ทำรายการ กรุณาตรวจสอบเดือนที่ต้องชำระ' }, 400);
+  const type = body.scheduleType || 'once';
+  if (!['once', 'installment'].includes(type)) return json({ error: 'รายการผ่านบัตรจากหน้ารายจ่ายรองรับชำระครั้งเดียวหรือผ่อนเป็นงวด' }, 400);
+  if (type === 'installment') {
+    const response = await createDebtSchedule(db, owner, { ...body, card: card.name, purchasedOn: entry.date }, { ...entry, date: dueDate });
+    const result = await response.json();
+    return json({ ...result, ...(response.ok ? { debt: true, dueDate } : {}) }, response.status);
+  }
+  const id = crypto.randomUUID();
+  await db.prepare('INSERT INTO debts(id, owner_id, title, amount, category, due_on, note, card_label, purchased_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, owner, entry.title, entry.amount, entry.category, dueDate, entry.note, card.name, entry.date).run();
+  return json({ id, debt: true, dueDate }, 201);
 }
 async function handlePaymentSettings(request, url, db, owner) {
   const rejected = rejectWrite(request, url);

@@ -1,3 +1,7 @@
+.payment-methods { margin:0 0 1rem; padding:.4rem; }
+.payment-methods legend { font-size:.9rem; font-weight:700; padding:.2rem .3rem; }
+.payment-methods input:disabled + span { opacity:.45; cursor:not-allowed; }
+.form-row:has(> .field[hidden]) { grid-template-columns:1fr; }
 .payment-settings > summary { cursor:pointer; font-size:1rem; font-weight:700; min-height:2.75rem; padding:.4rem 0; }
 .payment-settings[open] > summary { margin-bottom:1rem; }
 .payment-settings h2 { font-size:1.1rem; margin:.6rem 0; }
