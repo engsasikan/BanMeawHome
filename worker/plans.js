@@ -24,11 +24,14 @@ async function handlePlans(request, url, db, user) {
       debts = rows[0].results; shares = rows[1].results;
     }
     return json({ userId: user, home: home ? { name: home.name, isOwner: home.owner_id === user, members } : null,
-      receivables, debts: debts.map(d => ({ ...d, shares: shares.filter(s => s.debtId === d.id) })) });
+      receivables, debts: debts.map(d => ({ ...d, shares: shares.filter(s => s.debtId === d.id).map(s => ({ ...s, isGuest: s.userId.startsWith('guest:') })) })) });
   }
-  const match = path.match(/^\/api\/plans\/(receivables|shared)(?:\/([0-9a-f-]{36})(?:\/(payment|shares\/([0-9a-zA-Z_:-]{1,200})))?)?$/);
+  const match = path.match(/^\/api\/plans\/(receivables|shared)(?:\/([0-9a-f-]{36})(?:\/(payment|shares\/([0-9a-zA-Z_:%-]{1,600})))?)?$/);
   if (!match) return homeError('ไม่พบรายการ', 404);
-  const [, kind, id, action, target] = match;
+  const [, kind, id, action, encodedTarget] = match;
+  let target;
+  try { target = encodedTarget ? decodeURIComponent(encodedTarget) : undefined; } catch { return homeError('ข้อมูลผู้ร่วมจ่ายไม่ถูกต้อง'); }
+  if (target && !/^[0-9a-zA-Z_:-]{1,200}$/.test(target)) return homeError('ข้อมูลผู้ร่วมจ่ายไม่ถูกต้อง');
   const body = method === 'GET' ? {} : await request.json();
   if (kind === 'receivables') {
     if (action === 'payment' && ['PUT', 'DELETE'].includes(method)) {
@@ -59,14 +62,20 @@ async function handlePlans(request, url, db, user) {
     if (typeof card !== 'string' || card.length > 80) return homeError('ชื่อบัตรต้องไม่เกิน 80 ตัวอักษร');
     const members = await householdMembers(db, home);
     const shares = body.shares;
-    if (!entry || !Array.isArray(shares) || !shares.length || shares.length > members.length ||
+    if (!entry || !Array.isArray(shares) || !shares.length || shares.length > members.length + 1 ||
+      shares.some(s => !s || typeof s !== 'object') ||
       new Set(shares.map(s => s.userId)).size !== shares.length ||
-      shares.some(s => !members.some(m => m.id === s.userId) || !numberInRange(s.amount, 0, maxAmount)) ||
+      !shares.some(s => members.some(m => m.id === s.userId)) ||
+      shares.filter(s => s.userId === 'guest').length > 1 ||
+      shares.some(s => (s.userId === 'guest' ? !homeText(s.name, 40) : !members.some(m => m.id === s.userId)) || !numberInRange(s.amount, 0, maxAmount)) ||
       shares.reduce((sum, s) => sum + s.amount, 0) !== entry.amount) return homeError('ยอดจัดสรรรวมต้องเท่ากับยอดหนี้ และเลือกสมาชิกในบ้านให้ถูกต้อง');
+    const participants = shares.map(s => s.userId === 'guest'
+      ? { userId: 'guest:' + crypto.randomUUID(), name: homeText(s.name, 40), amount: s.amount }
+      : { userId: s.userId, name: members.find(m => m.id === s.userId).name, amount: s.amount });
     const debtId = crypto.randomUUID();
     await db.batch([
       db.prepare('INSERT INTO shared_debts(id, home_id, creator_id, title, amount, due_on, note, card_label) VALUES(?, ?, ?, ?, ?, ?, ?, ?)').bind(debtId, home.id, user, entry.title, entry.amount, entry.date, entry.note, card.trim()),
-      ...shares.map(s => db.prepare('INSERT INTO shared_debt_shares(debt_id, user_id, name, amount) VALUES(?, ?, ?, ?)').bind(debtId, s.userId, members.find(m => m.id === s.userId).name, s.amount))
+      ...participants.map(s => db.prepare('INSERT INTO shared_debt_shares(debt_id, user_id, name, amount) VALUES(?, ?, ?, ?)').bind(debtId, s.userId, s.name, s.amount))
     ]);
     return json({ id: debtId }, 201);
   }

@@ -671,6 +671,7 @@ window.addEventListener('hashchange', () => {
 });
 const household = setupHousehold({
   content, isActive: () => state.tab === 'household',
+  addShared: async scope => { await navigate('plans'); plans.addShared(scope); },
   api, escapeText, icon, money, inputAmount, today, shortDate, showToast, submitForm, showFormError
 });
 const plans = setupPlans({ content, isActive: () => state.tab === 'plans', api, escapeText, money, inputAmount, today, shortDate, showToast, submitForm, showFormError });

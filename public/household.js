@@ -17,7 +17,7 @@ function parseQuantity(value, optional = false) {
 
 export function setupHousehold({
   content, isActive, api, escapeText, icon, money, inputAmount, today, shortDate,
-  showToast, submitForm, showFormError
+  showToast, submitForm, showFormError, addShared
 }) {
   const dialog = byId('house-dialog');
   const form = byId('house-form');
@@ -77,7 +77,8 @@ export function setupHousehold({
   }
 
   function renderSplits(home, splits) {
-    return '<section class="panel household-expenses"><div class="panel-head"><div><h2>ค่าใช้จ่ายร่วมในครัวเรือน</h2><p>เลือกสมาชิกที่รับผิดชอบ หารเท่ากันหรือกำหนดยอดรายคน พร้อมกำหนดชำระ</p></div></div><a class="button primary" href="#plans">จัดการหนี้สินร่วม / ลูกหนี้</a><p class="item-note">รองรับสมาชิกหลายคน การบันทึกชำระในเมนูหนี้ร่วมยังไม่สร้างรายจ่ายส่วนตัวอัตโนมัติ</p></section>' +
+    const count = home.members.length;
+    return '<section class="panel household-expenses"><div class="panel-head"><div><h2>ค่าน้ำ ค่าไฟ และค่าใช้จ่ายร่วม</h2><p>มีบัญชีสมาชิกในบ้าน ' + count + ' คน เลือกหารเฉพาะสมาชิก หรือเพิ่มผู้ร่วมจ่ายที่ไม่มีบัญชีอีก 1 คนได้</p></div></div><div class="household-split-cases"><article><h3>เฉพาะคนในบ้าน</h3><p>เลือกสมาชิกที่ร่วมจ่ายบิลนี้ หารเท่ากันหรือกำหนดยอดเอง</p><p class="item-note">ตัวอย่างบิล 900 บาท หาร ' + count + ' คน ≈ ' + money(Math.floor(90000 / count)) + ' ต่อคน</p>' + button('add-shared-home', 'เพิ่มบิล · เฉพาะคนในบ้าน', 'primary') + '</article><article><h3>คนในบ้าน + อีก 1 คน</h3><p>เช่น คุณแม่ หรือสมาชิกครอบครัวที่ไม่มีบัญชี ระบุชื่อในบิลได้เลย</p><p class="item-note">ตัวอย่างบิล 900 บาท หาร ' + (count + 1) + ' คน ≈ ' + money(Math.floor(90000 / (count + 1))) + ' ต่อคน</p>' + button('add-shared-plus', 'เพิ่มบิล · คนในบ้าน + 1', 'primary') + '</article></div><a class="button secondary" href="#plans">ดูบิลร่วมและสถานะชำระทั้งหมด</a><p class="item-note">ผู้ร่วมจ่ายเพิ่มเติมอยู่เฉพาะบิลนี้ ไม่เพิ่มบัญชีสมาชิกในบ้าน การบันทึกสถานะชำระยังไม่สร้างรายจ่ายส่วนตัวอัตโนมัติ</p></section>' +
       (splits.length ? '<details class="panel legacy-splits"><summary>รายการแบ่งค่าใช้จ่ายเดิม (' + splits.length + ' รายการ)</summary>' + renderLegacySplits(home, splits) + '</details>' : '');
   }
 
@@ -399,6 +400,7 @@ export function setupHousehold({
         return 'บันทึกชื่อสมาชิกแล้ว';
       });
     }
+    if (action === 'add-shared-home' || action === 'add-shared-plus') return addShared(action === 'add-shared-plus' ? 'plus' : 'home');
     if (action === 'add-stock') return openStock();
     if (action === 'add-split') return openSplit();
     const stock = action.endsWith('-stock');
