@@ -1,4 +1,5 @@
 import { setupHousehold } from '/household.js';
+import { setupPending } from '/pending.js';
 import { setupPlans } from '/plans.js';
 import { setupDebtSettings } from '/debt-settings.js';
 
@@ -25,6 +26,7 @@ const categories = {
 };
 const tabs = {
   overview: ['ภาพรวมการเงิน', 'สรุปรายรับ รายจ่าย และภาระหนี้สินที่ต้องชำระ'],
+  pending: ['รายการรอชำระ', 'วางแผนค่าใช้จ่ายและบันทึกยอดจริงเมื่อชำระ'],
   transactions: ['รายรับรายจ่าย', 'ตรวจสอบและแก้ไขรายการรายรับรายจ่ายประจำเดือน'],
   debts: ['ภาระหนี้สิน', 'ตรวจสอบวันครบกำหนดและบันทึกการชำระหนี้'],
   household: ['ครัวเรือน', 'จัดการสมาชิก ค่าใช้จ่ายร่วม และวัสดุคงเหลือภายในบ้าน'],
@@ -160,13 +162,13 @@ function renderRows(entries, debt, full = false) {
       actions = iconButton('edit-transaction', 'edit', 'แก้ไขรายการ', entry.id) +
         iconButton('delete-transaction', 'trash', 'ลบรายการ', entry.id);
     } else if (full && entry.linked) {
-      actions = button('show-linked-debt', 'ดูรายการหนี้', 'secondary', ' data-id="' + escapeText(entry.id) + '"');
+      actions = button(Number(entry.linked) === 2 ? 'show-linked-pending' : 'show-linked-debt', Number(entry.linked) === 2 ? 'ดูแผนชำระ' : 'ดูรายการหนี้', 'secondary', ' data-id="' + escapeText(entry.id) + '"');
     }
     return '<li class="item' + (actions ? ' has-actions' : '') + '"><span class="row-icon ' + tone + '">' +
       icon(debt ? 'calendar' : entry.kind) + '</span><div><div class="item-title">' + escapeText(entry.title) +
       '</div><div class="item-meta">' + (debt ? 'ครบกำหนด ' : '') + dateLabel + ' · ' + escapeText(categoryLabel(entry.category)) + '</div>' +
       (entry.card ? '<div class="item-meta">บัตร: ' + escapeText(entry.card) + '</div>' : '') +
-      (entry.paymentMethod ? '<div class="item-meta">วิธีชำระ: ' + ({ cash: 'เงินสด', qr: 'สแกนชำระ', card: 'บัตรเครดิต' }[entry.paymentMethod] || '') + '</div>' : '') +
+      (entry.paymentMethod ? '<div class="item-meta">วิธีชำระ: ' + ({ cash: 'เงินสด', qr: 'สแกนชำระ', transfer: 'โอนเงิน', card: 'บัตรเครดิต' }[entry.paymentMethod] || '') + '</div>' : '') +
       (entry.purchasedOn ? '<div class="item-meta">วันที่ทำรายการ ' + shortDate.format(new Date(entry.purchasedOn + 'T00:00:00Z')) + '</div>' : '') +
       (debt && entry.scheduleType ? '<div class="item-meta">' + (entry.scheduleType === 'installment' ? 'ผ่อนชำระ งวดที่ ' + entry.installmentNo + '/' + entry.installmentTotal : 'รายการรายเดือน') + '</div>' : '') +
       status + (entry.note && full ? '<div class="item-note">' + escapeText(entry.note) + '</div>' : '') +
@@ -230,6 +232,10 @@ function renderOverview(transactions, debts, income, expense, overdue) {
     '</section></div>' + renderSpending(expense);
 }
 
+function financeTabs(active) {
+  return '<nav class="finance-tabs" aria-label="เมนูการเงิน">' + [['transactions', 'รายรับรายจ่าย'], ['pending', 'รายการรอชำระ']].map(([key, label]) => '<a href="#' + key + '"' + (active === key ? ' aria-current="page"' : '') + '>' + label + '</a>').join('') + '</nav>';
+}
+
 function renderTransactions(transactions, income, expense) {
   const list = state.filter === 'all' ? transactions : transactions.filter(entry => entry.kind === state.filter);
   const filters = [['all', 'ทั้งหมด'], ['income', 'รายรับ'], ['expense', 'รายจ่าย']];
@@ -270,7 +276,7 @@ function updateHeader() {
   const month = selectedMonth();
   $('page-title').textContent = tabs[tab][0];
   $('page-subtitle').textContent = tabs[tab][1];
-  $('add-label').textContent = tab === 'debts' ? 'เพิ่มรายการหนี้' : 'เพิ่มรายการ';
+  $('add-label').textContent = tab === 'pending' ? 'วางแผนชำระ' : tab === 'debts' ? 'เพิ่มรายการหนี้' : 'เพิ่มรายการ';
   document.querySelector('.month-picker').hidden = ['household', 'plans'].includes(tab);
   $('add-entry').hidden = ['household', 'plans'].includes(tab);
   $('month-label').textContent = shortMonth.format(monthDate(month));
@@ -278,7 +284,7 @@ function updateHeader() {
   $('previous-month').disabled = month <= '2000-01';
   $('following-month').disabled = month >= '2099-12';
   for (const link of document.querySelectorAll('[data-tab]')) {
-    if (link.dataset.tab === tab) link.setAttribute('aria-current', 'page');
+    if (link.dataset.tab === tab || (tab === 'pending' && link.dataset.tab === 'transactions')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
 }
@@ -294,7 +300,7 @@ function render() {
   const income = transactions.filter(entry => entry.kind === 'income');
   const expense = transactions.filter(entry => entry.kind === 'expense');
   if (state.tab === 'debts') content.innerHTML = renderDebts(debts, overdue);
-  else if (state.tab === 'transactions') content.innerHTML = renderTransactions(transactions, income, expense);
+  else if (state.tab === 'transactions') content.innerHTML = financeTabs('transactions') + renderTransactions(transactions, income, expense);
   else content.innerHTML = renderOverview(transactions, debts, income, expense, overdue);
 }
 
@@ -324,6 +330,9 @@ function showNotice(message) {
 
 async function refresh() {
   const sequence = ++requestSequence;
+  if (state.tab === 'pending') {
+    showNotice(''); updateHeader(); return pending.refresh();
+  }
   if (state.tab === 'plans') {
     showNotice(''); updateHeader(); return plans.refresh();
   }
@@ -476,7 +485,7 @@ for (const dialog of document.querySelectorAll('dialog')) {
     if (dialog.querySelector('form')?.dataset.busy) event.preventDefault();
   });
 }
-$('add-entry').addEventListener('click', () => openEntry(state.tab === 'debts' ? 'debt' : 'expense'));
+$('add-entry').addEventListener('click', () => state.tab === 'pending' ? pending.add() : openEntry(state.tab === 'debts' ? 'debt' : 'expense'));
 $('retry').addEventListener('click', refresh);
 $('previous-month').addEventListener('click', () => changeMonth(shiftMonth(selectedMonth(), -1)));
 $('following-month').addEventListener('click', () => changeMonth(shiftMonth(selectedMonth(), 1)));
@@ -604,6 +613,11 @@ content.addEventListener('click', async event => {
     ? [...state.data.debts, ...state.data.overdue].find(record => record.id === id)
     : state.data.transactions.find(record => record.id === id);
   if (!entry) return;
+  if (action === 'show-linked-pending') {
+    pending.showPaid();
+    state.month = entry.dueDate.slice(0, 7);
+    return navigate('pending');
+  }
   if (action === 'show-linked-debt') {
     state.dueMonth = entry.dueDate.slice(0, 7);
     return navigate('debts');
@@ -628,5 +642,6 @@ const household = setupHousehold({
   api, escapeText, icon, money, inputAmount, today, shortDate, showToast, submitForm, showFormError
 });
 const plans = setupPlans({ content, isActive: () => state.tab === 'plans', api, escapeText, money, inputAmount, today, shortDate, showToast, submitForm, showFormError });
+const pending = setupPending({ content, api, isActive: () => state.tab === 'pending', getMonth: () => state.month, financeTabs, escapeText, money, inputAmount, today, shortDate, categoryLabel, categories: categories.expense, submitForm, showToast });
 const debtSettings = setupDebtSettings({ content, api, getData: () => state.data, refresh, escapeText, money, inputAmount, submitForm, showToast, showFormError });
 matchLocation();

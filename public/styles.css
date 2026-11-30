@@ -1,3 +1,25 @@
+.finance-tabs { display:flex; flex-wrap:wrap; gap:.5rem; margin-bottom:1rem; }
+.finance-tabs a { display:flex; align-items:center; justify-content:center; min-height:2.9rem; padding:.65rem 1rem; border-radius:.8rem; background:var(--surface); color:var(--muted); border:1px solid var(--border); font-weight:650; }
+.finance-tabs a[aria-current=page] { color:var(--violet-dark); background:#f0e9fd; border-color:#c9b9ec; }
+.pending-summary { padding:1.15rem; margin:1rem 0; border-radius:1rem; background:#f1eafe; color:var(--ink); }
+.pending-summary > strong { display:block; font-size:2rem; font-weight:750; font-variant-numeric:tabular-nums; margin:.25rem 0; overflow-wrap:anywhere; }
+.pending-summary > p { font-size:.95rem; }
+.pending-summary .item-meta { margin-top:.5rem; }
+.pending-filters { display:flex; flex-wrap:wrap; gap:.45rem; margin:1rem 0 .35rem; }
+.pending-filters [aria-pressed=true] { color:white; background:var(--violet); border-color:var(--violet); }
+.pending-item { padding:1.1rem 0; border-bottom:1px solid var(--border); }
+.pending-item-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; }
+.pending-item-head > div { min-width:0; flex:1 1 12rem; }
+.pending-item h3 { font-size:1.05rem; margin:.25rem 0; overflow-wrap:anywhere; }
+.pending-amount { font-size:1.15rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.pending-item .item-meta { margin-top:.2rem; }
+.pending-item .item-note { white-space:pre-wrap; overflow-wrap:anywhere; }
+.pending-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-top:.9rem; }
+.pending-actions > .button:first-child { flex:1 1 9rem; }
+.pending-actions > .button { min-height:2.8rem; }
+.pending-footnote { margin-top:1rem; }
+@media(max-width:460px) { .finance-tabs a { flex:1; padding:.65rem .45rem; font-size:.9rem; } .pending-filters .button { padding:.5rem .65rem; } .pending-actions > .button:last-child:nth-child(4) { flex-basis:100%; } }
+
 .payment-methods { margin:0 0 1rem; padding:.4rem; }
 .payment-methods legend { font-size:.9rem; font-weight:700; padding:.2rem .3rem; }
 .payment-methods input:disabled + span { opacity:.45; cursor:not-allowed; }

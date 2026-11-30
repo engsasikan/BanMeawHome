@@ -57,7 +57,10 @@ async function listLedger(db, owner, selected, due) {
       UNION ALL
       SELECT id, 'expense', title, amount, CASE WHEN purchased_on IS NOT NULL THEN category ELSE 'ชำระหนี้' END, paid_on, note, 1, due_on, card_label, CASE WHEN card_label <> '' THEN 'card' ELSE NULL END, purchased_on
         FROM debts WHERE owner_id = ? AND paid_on >= ? AND paid_on < ? AND cancelled = 0
-      ORDER BY date DESC, title ASC`).bind(owner, start, end, owner, start, end),
+      UNION ALL
+      SELECT id, 'expense', title, actual_amount, category, paid_on, note, 2, COALESCE(due_on, planned_month || '-01'), NULL, payment_method, NULL
+        FROM planned_payments WHERE owner_id = ? AND paid_on >= ? AND paid_on < ? AND cancelled = 0
+      ORDER BY date DESC, title ASC`).bind(owner, start, end, owner, start, end, owner, start, end),
     db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn, card_label AS card, schedule_kind AS scheduleType, installment_no AS installmentNo, installment_total AS installmentTotal, purchased_on AS purchasedOn
       FROM debts WHERE owner_id = ? AND due_on >= ? AND due_on < ? AND cancelled = 0
       ORDER BY due_on ASC, created_at ASC`).bind(owner, dueStart, dueEnd),
@@ -161,6 +164,8 @@ async function handleApi(request, url, env) {
   if (!owner) return json({ error: 'เข้าสู่ระบบเพื่อเปิดสมุดการเงิน' }, 401);
   if (url.pathname === '/api/cards' || url.pathname.startsWith('/api/cards/') || url.pathname.startsWith('/api/debt-schedules/')) return handlePaymentSettings(request, url, env.DB, owner);
 
+  if (url.pathname === '/api/pending' || url.pathname.startsWith('/api/pending/')) return handlePending(request, url, env.DB, owner);
+
   if (url.pathname === '/api/plans' || url.pathname.startsWith('/api/plans/')) return handlePlans(request, url, env.DB, owner);
 
   if (request.method === 'GET' && url.pathname === '/api/ledger') {
@@ -219,6 +224,7 @@ export default {
       '/styles.css': ['styles.css', 'text/css; charset=UTF-8'],
       '/app.js': ['app.js', 'text/javascript; charset=UTF-8'],
       '/household.js': ['household.js', 'text/javascript; charset=UTF-8'],
+      '/pending.js': ['pending.js', 'text/javascript; charset=UTF-8'],
       '/plans.js': ['plans.js', 'text/javascript; charset=UTF-8'],
       '/bootstrap.js': ['bootstrap.js', 'text/javascript; charset=UTF-8'],
       '/debt-settings.js': ['debt-settings.js', 'text/javascript; charset=UTF-8']
