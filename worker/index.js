@@ -44,27 +44,30 @@ function cleanEntry(body) {
 }
 
 async function listLedger(db, owner, selected, due) {
+  await materializeMonthly(db, owner, [selected, due]);
   const start = selected + '-01';
   const end = nextMonth(selected) + '-01';
   const dueStart = due + '-01';
   const dueEnd = nextMonth(due) + '-01';
   const now = today();
 
-  const [transactions, debts, overdue] = await db.batch([
+  const [transactions, debts, overdue, cards, schedules] = await db.batch([
     db.prepare(`SELECT id, kind, title, amount, category, occurred_on AS date, note, 0 AS linked, NULL AS dueDate, NULL AS card
         FROM transactions WHERE owner_id = ? AND occurred_on >= ? AND occurred_on < ?
       UNION ALL
       SELECT id, 'expense', title, amount, 'ชำระหนี้', paid_on, note, 1, due_on, card_label
-        FROM debts WHERE owner_id = ? AND paid_on >= ? AND paid_on < ?
+        FROM debts WHERE owner_id = ? AND paid_on >= ? AND paid_on < ? AND cancelled = 0
       ORDER BY date DESC, title ASC`).bind(owner, start, end, owner, start, end),
-    db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn, card_label AS card
-      FROM debts WHERE owner_id = ? AND due_on >= ? AND due_on < ?
+    db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn, card_label AS card, schedule_kind AS scheduleType, installment_no AS installmentNo, installment_total AS installmentTotal
+      FROM debts WHERE owner_id = ? AND due_on >= ? AND due_on < ? AND cancelled = 0
       ORDER BY due_on ASC, created_at ASC`).bind(owner, dueStart, dueEnd),
-    db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn, card_label AS card
-      FROM debts WHERE owner_id = ? AND due_on < ? AND paid_on IS NULL
-      ORDER BY due_on ASC, created_at ASC`).bind(owner, now)
+    db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn, card_label AS card, schedule_kind AS scheduleType, installment_no AS installmentNo, installment_total AS installmentTotal
+      FROM debts WHERE owner_id = ? AND due_on < ? AND paid_on IS NULL AND cancelled = 0
+      ORDER BY due_on ASC, created_at ASC`).bind(owner, now),
+    db.prepare('SELECT id, name, due_day AS dueDay FROM payment_cards WHERE owner_id = ? ORDER BY name, id').bind(owner),
+    db.prepare("SELECT id, title, amount, due_day AS dueDay, starts_on AS startsOn, card_label AS card, active FROM debt_schedules WHERE owner_id = ? AND kind = 'monthly' ORDER BY title, id").bind(owner)
   ]);
-  return json({ transactions: transactions.results, debts: debts.results, overdue: overdue.results });
+  return json({ transactions: transactions.results, debts: debts.results, overdue: overdue.results, cards: cards.results, schedules: schedules.results });
 }
 
 async function mutateEntry(request, db, owner, collection, id, isPayment) {
@@ -81,13 +84,13 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
     if (!validDate(body?.date) || body.date > today()) {
       return json({ error: 'วันที่ชำระต้องเป็นวันนี้หรือวันที่ผ่านมาแล้ว' }, 400);
     }
-    const result = await db.prepare('UPDATE debts SET paid_on = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL').bind(body.date, id, owner).run();
+    const result = await db.prepare('UPDATE debts SET paid_on = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL AND cancelled = 0').bind(body.date, id, owner).run();
     return result.meta.changes ? json({ updated: true }) : json({ error: 'ชำระรายการนี้ไปแล้ว หรือไม่พบรายการ' }, 409);
   }
 
   if (method === 'DELETE' && id) {
     const sql = isDebt
-      ? 'DELETE FROM debts WHERE id = ? AND owner_id = ? AND paid_on IS NULL'
+      ? 'UPDATE debts SET cancelled = 1 WHERE id = ? AND owner_id = ? AND paid_on IS NULL AND cancelled = 0'
       : 'DELETE FROM transactions WHERE id = ? AND owner_id = ?';
     const result = await db.prepare(sql).bind(id, owner).run();
     return result.meta.changes ? json({ deleted: true }) : json({ error: 'ไม่พบรายการที่สามารถลบได้' }, 409);
@@ -103,6 +106,7 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
   }
 
   const { title, amount, category, date, note } = entry;
+  if (isDebt && creating && body.scheduleType && body.scheduleType !== 'once') return createDebtSchedule(db, owner, body, entry);
   const entryId = id || crypto.randomUUID();
   const fields = [title, amount, category, date, note];
   const card = body.card ?? '';
@@ -111,7 +115,7 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
   if (isDebt) {
     statement = creating
       ? db.prepare('INSERT INTO debts (title, amount, category, due_on, note, card_label, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(...fields, card.trim(), entryId, owner)
-      : db.prepare('UPDATE debts SET title = ?, amount = ?, category = ?, due_on = ?, note = ?, card_label = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL').bind(...fields, card.trim(), entryId, owner);
+      : db.prepare('UPDATE debts SET title = ?, amount = ?, category = ?, due_on = ?, note = ?, card_label = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL AND cancelled = 0').bind(...fields, card.trim(), entryId, owner);
   } else {
     statement = creating
       ? db.prepare('INSERT INTO transactions (title, amount, category, occurred_on, note, kind, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(...fields, body.kind, entryId, owner)
@@ -126,6 +130,7 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
 async function handleApi(request, url, env) {
   const owner = await authenticatedUser(request, env);
   if (!owner) return json({ error: 'เข้าสู่ระบบเพื่อเปิดสมุดการเงิน' }, 401);
+  if (url.pathname === '/api/cards' || url.pathname.startsWith('/api/cards/') || url.pathname.startsWith('/api/debt-schedules/')) return handlePaymentSettings(request, url, env.DB, owner);
 
   if (url.pathname === '/api/plans' || url.pathname.startsWith('/api/plans/')) return handlePlans(request, url, env.DB, owner);
 
@@ -186,7 +191,8 @@ export default {
       '/app.js': ['app.js', 'text/javascript; charset=UTF-8'],
       '/household.js': ['household.js', 'text/javascript; charset=UTF-8'],
       '/plans.js': ['plans.js', 'text/javascript; charset=UTF-8'],
-      '/bootstrap.js': ['bootstrap.js', 'text/javascript; charset=UTF-8']
+      '/bootstrap.js': ['bootstrap.js', 'text/javascript; charset=UTF-8'],
+      '/debt-settings.js': ['debt-settings.js', 'text/javascript; charset=UTF-8']
     };
     const route = routes[url.pathname];
     if (!route) return new Response('Not found', { status: 404 });

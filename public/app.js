@@ -1,5 +1,6 @@
 import { setupHousehold } from '/household.js';
 import { setupPlans } from '/plans.js';
+import { setupDebtSettings } from '/debt-settings.js';
 
 const $ = id => document.getElementById(id);
 const appZone = 'Asia/Bangkok';
@@ -165,6 +166,7 @@ function renderRows(entries, debt, full = false) {
       icon(debt ? 'calendar' : entry.kind) + '</span><div><div class="item-title">' + escapeText(entry.title) +
       '</div><div class="item-meta">' + (debt ? 'ครบกำหนด ' : '') + dateLabel + ' · ' + escapeText(categoryLabel(entry.category)) + '</div>' +
       (entry.card ? '<div class="item-meta">บัตร: ' + escapeText(entry.card) + '</div>' : '') +
+      (debt && entry.scheduleType ? '<div class="item-meta">' + (entry.scheduleType === 'installment' ? 'ผ่อนชำระ งวดที่ ' + entry.installmentNo + '/' + entry.installmentTotal : 'รายการรายเดือน') + '</div>' : '') +
       status + (entry.note && full ? '<div class="item-note">' + escapeText(entry.note) + '</div>' : '') +
       '</div><div class="item-amount ' + tone + '">' +
       (entry.kind === 'income' ? '+' : entry.kind === 'expense' ? '−' : '') + money(entry.amount) +
@@ -246,7 +248,7 @@ function renderDebts(debts, overdue) {
   const paid = debts.filter(debt => debt.paidOn);
   const monthlyIds = new Set(debts.map(debt => debt.id));
   const otherOverdue = overdue.filter(debt => !monthlyIds.has(debt.id));
-  return '<div class="single-stack"><section class="panel">' +
+  return '<div class="single-stack">' + debtSettings.render() + '<section class="panel">' +
     panelHeading('หนี้ครบกำหนด', longMonth.format(monthDate(state.dueMonth))) +
     debtStrip(unpaid) +
     (paid.length ? '<p class="period-label">' + icon('check') + 'ชำระแล้ว ' + paid.length + ' รายการ · ' + money(total(paid)) + '</p>' : '') +
@@ -399,6 +401,7 @@ function refreshEntryFields(type, category) {
   const available = categories[type].includes(category) || !category ? categories[type] : [...categories[type], category];
   select.replaceChildren(...available.map(label => new Option(categoryLabel(label), label)));
   if (category) select.value = category;
+  debtSettings.setVisible(debt);
 }
 
 function openEntry(type, entry = null) {
@@ -418,6 +421,7 @@ function openEntry(type, entry = null) {
   const knownCards = [...new Set([...(state.data?.debts || []), ...(state.data?.overdue || []), ...(state.data?.transactions || [])].map(row => row.card).filter(Boolean))];
   $('known-cards').replaceChildren(...knownCards.map(card => new Option(card, card)));
   refreshEntryFields(type, entry?.category);
+  debtSettings.populate(entry);
   entryDialog.showModal();
   $('entry-title').focus();
 }
@@ -518,6 +522,7 @@ entryForm.addEventListener('submit', event => {
       card: type === 'debt' ? $('entry-card').value.trim() : '',
       date
     };
+    if (type === 'debt' && !id) Object.assign(payload, debtSettings.payload());
     if (!payload.title) throw new Error('กรุณาระบุชื่อรายการ');
     if (!payload.amount) throw new Error('กรุณาระบุจำนวนเงินมากกว่า 0 และใช้ทศนิยมได้ไม่เกิน 2 ตำแหน่ง');
 
@@ -614,4 +619,5 @@ const household = setupHousehold({
   api, escapeText, icon, money, inputAmount, today, shortDate, showToast, submitForm, showFormError
 });
 const plans = setupPlans({ content, isActive: () => state.tab === 'plans', api, escapeText, money, inputAmount, today, shortDate, showToast, submitForm, showFormError });
+const debtSettings = setupDebtSettings({ content, api, getData: () => state.data, refresh, escapeText, money, inputAmount, submitForm, showToast, showFormError });
 matchLocation();

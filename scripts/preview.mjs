@@ -32,6 +32,7 @@ const db = {
             return { meta: { changes: Number(statement.run(...bindings).changes) } };
           },
           async all() {
+            if (!statement.columns().length) return { results: [], meta: { changes: Number(statement.run(...bindings).changes) } };
             return { results: statement.all(...bindings) };
           }
         };

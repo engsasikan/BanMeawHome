@@ -1,3 +1,13 @@
+.payment-settings > summary { cursor:pointer; font-size:1rem; font-weight:700; min-height:2.75rem; padding:.4rem 0; }
+.payment-settings[open] > summary { margin-bottom:1rem; }
+.payment-settings h2 { font-size:1.1rem; margin:.6rem 0; }
+.payment-setting-list { list-style:none; padding:0; margin:.65rem 0 1rem; }
+.payment-setting-list li { display:flex; gap:.75rem; align-items:center; justify-content:space-between; padding:.85rem 0; border-bottom:1px solid var(--border); }
+.payment-setting-list li > div { min-width:0; overflow-wrap:anywhere; }
+.payment-setting-list p { font-size:.9rem; color:var(--muted); }
+.payment-setting-list .button { flex-shrink:0; }
+#schedule-preview { margin:.3rem 0 1rem; padding:.7rem; background:#f3effb; border-radius:.65rem; }
+@media(max-width:460px) { .payment-setting-list li { flex-wrap:wrap; } .payment-setting-list .button { margin-left:auto; } }
 .spending-panel { margin-top:1rem; }
 .spending-insight { padding:.8rem 1rem; border-radius:.75rem; background:#f0e9fd; color:#452280; margin-bottom:.75rem; }
 .spending-list { list-style:none; padding:0; margin:0; display:grid; gap:1rem; }

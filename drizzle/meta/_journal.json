@@ -29,6 +29,13 @@
       "when": 1795996803000,
       "tag": "0003_debt_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795996804000,
+      "tag": "0004_payment_schedules",
+      "breakpoints": true
     }
   ]
 }

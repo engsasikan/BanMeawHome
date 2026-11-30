@@ -1,6 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 
-const ledgerTables = ['transactions', 'debts', 'households', 'household_splits', 'household_stock', 'household_members', 'shared_debts', 'shared_debt_shares', 'receivables'];
+const ledgerTables = ['transactions', 'debts', 'households', 'household_splits', 'household_stock', 'household_members', 'shared_debts', 'shared_debt_shares', 'receivables', 'payment_cards', 'debt_schedules'];
 // Retain the established prepared-statement interface while using parameterized Postgres queries.
 function postgresStatement(source) {
   let parameter = 0;
@@ -16,7 +16,7 @@ function createPostgresDb(connectionString) {
   const query = neon(connectionString, { fullResults: true });
   const wrap = result => ({
     results: result.rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
-      [key, ['amount', 'quantity', 'lowAt', 'revision', 'invite_expires'].includes(key) && value !== null ? Number(value) : value]))),
+      [key, ['amount', 'quantity', 'lowAt', 'revision', 'invite_expires', 'dueDay', 'installmentNo', 'installmentTotal', 'active'].includes(key) && value !== null ? Number(value) : value]))),
     meta: { changes: result.rowCount }
   });
   return {
