@@ -44,7 +44,9 @@ function cleanEntry(body) {
 }
 
 async function listLedger(db, owner, selected, due, includeBudget = false) {
-  await materializeMonthly(db, owner, [selected, due]);
+  const budget = includeBudget ? await readBudget(db, owner, selected) : undefined;
+  if (budget) due = budget.billMonth;
+  else await materializeMonthly(db, owner, [selected, due]);
   const start = selected + '-01';
   const end = nextMonth(selected) + '-01';
   const dueStart = due + '-01';
@@ -52,13 +54,13 @@ async function listLedger(db, owner, selected, due, includeBudget = false) {
   const now = today();
 
   const [transactions, debts, overdue, cards, schedules] = await db.batch([
-    db.prepare(`SELECT id, kind, title, amount, category, occurred_on AS date, note, 0 AS linked, NULL AS dueDate, NULL AS card, payment_method AS paymentMethod, NULL AS purchasedOn, COALESCE(budget_month, SUBSTR(occurred_on, 1, 7)) AS budgetMonth
+    db.prepare(`SELECT id, kind, title, amount, category, occurred_on AS date, note, 0 AS linked, NULL AS dueDate, NULL AS card, payment_method AS paymentMethod, NULL AS purchasedOn, COALESCE(budget_month, SUBSTR(occurred_on, 1, 7)) AS budgetMonth, food_budget AS foodBudget
         FROM transactions WHERE owner_id = ? AND occurred_on >= ? AND occurred_on < ?
       UNION ALL
-      SELECT id, 'expense', title, amount, CASE WHEN purchased_on IS NOT NULL THEN category ELSE 'ชำระหนี้' END, paid_on, note, 1, due_on, card_label, CASE WHEN card_label <> '' THEN 'card' ELSE NULL END, purchased_on, COALESCE(paid_budget_month, SUBSTR(due_on, 1, 7))
+      SELECT id, 'expense', title, amount, CASE WHEN purchased_on IS NOT NULL THEN category ELSE 'ชำระหนี้' END, paid_on, note, 1, due_on, card_label, CASE WHEN card_label <> '' THEN 'card' ELSE NULL END, purchased_on, COALESCE(paid_budget_month, SUBSTR(due_on, 1, 7)), NULL
         FROM debts WHERE owner_id = ? AND paid_on >= ? AND paid_on < ? AND cancelled = 0
       UNION ALL
-      SELECT id, 'expense', title, actual_amount, category, paid_on, note, 2, COALESCE(due_on, planned_month || '-01'), NULL, payment_method, NULL, COALESCE(paid_budget_month, planned_month)
+      SELECT id, 'expense', title, actual_amount, category, paid_on, note, 2, COALESCE(due_on, planned_month || '-01'), NULL, payment_method, NULL, COALESCE(paid_budget_month, planned_month), NULL
         FROM planned_payments WHERE owner_id = ? AND paid_on >= ? AND paid_on < ? AND cancelled = 0
       ORDER BY date DESC, title ASC`).bind(owner, start, end, owner, start, end, owner, start, end),
     db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn, card_label AS card, schedule_kind AS scheduleType, installment_no AS installmentNo, installment_total AS installmentTotal, purchased_on AS purchasedOn
@@ -70,7 +72,6 @@ async function listLedger(db, owner, selected, due, includeBudget = false) {
     db.prepare('SELECT id, name, due_day AS dueDay FROM payment_cards WHERE owner_id = ? ORDER BY name, id').bind(owner),
     db.prepare("SELECT id, title, amount, due_day AS dueDay, starts_on AS startsOn, card_label AS card, active FROM debt_schedules WHERE owner_id = ? AND kind = 'monthly' ORDER BY title, id").bind(owner)
   ]);
-  const budget = includeBudget ? await readBudget(db, owner, selected, false) : undefined;
   return json({ budget, activeBudgetMonth: await activeBudgetMonth(db, owner), transactions: transactions.results, debts: debts.results, overdue: overdue.results, cards: cards.results, schedules: schedules.results });
 }
 
@@ -123,6 +124,8 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
   const { title, amount, category, date, note } = entry;
   if (!isDebt && body.budgetMonth != null && !validBudgetMonth(body.budgetMonth)) return json({ error: 'กรุณาระบุเดือนงบประมาณให้ถูกต้อง' }, 400);
   const budgetMonth = body.budgetMonth ?? null;
+  if (!isDebt && body.foodBudget != null && typeof body.foodBudget !== 'boolean') return json({ error: 'ตัวเลือกหักงบอาหารไม่ถูกต้อง' }, 400);
+  const foodBudget = body.foodBudget == null ? null : body.foodBudget ? 1 : 0;
   const paymentMethod = !isDebt && body.kind === 'expense' ? body.paymentMethod ?? null : null;
   if (paymentMethod !== null && !['cash', 'qr', 'card'].includes(paymentMethod)) return json({ error: 'วิธีชำระเงินไม่ถูกต้อง' }, 400);
   if (paymentMethod === 'card') {
@@ -141,8 +144,8 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
       : db.prepare('UPDATE debts SET title = ?, amount = ?, category = ?, due_on = ?, note = ?, card_label = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL AND cancelled = 0').bind(...fields, card.trim(), entryId, owner);
   } else {
     statement = creating
-      ? db.prepare('INSERT INTO transactions (title, amount, category, occurred_on, note, kind, payment_method, budget_month, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...fields, body.kind, paymentMethod, budgetMonth, entryId, owner)
-      : db.prepare('UPDATE transactions SET title = ?, amount = ?, category = ?, occurred_on = ?, note = ?, kind = ?, payment_method = ?, budget_month = CASE WHEN ? = 1 THEN ? ELSE budget_month END WHERE id = ? AND owner_id = ?').bind(...fields, body.kind, paymentMethod, Object.hasOwn(body, 'budgetMonth') ? 1 : 0, budgetMonth, entryId, owner);
+      ? db.prepare('INSERT INTO transactions (title, amount, category, occurred_on, note, kind, payment_method, budget_month, food_budget, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...fields, body.kind, paymentMethod, budgetMonth, foodBudget, entryId, owner)
+      : db.prepare('UPDATE transactions SET title = ?, amount = ?, category = ?, occurred_on = ?, note = ?, kind = ?, payment_method = ?, budget_month = CASE WHEN ? = 1 THEN ? ELSE budget_month END, food_budget = CASE WHEN ? = 1 THEN ? ELSE food_budget END WHERE id = ? AND owner_id = ?').bind(...fields, body.kind, paymentMethod, Object.hasOwn(body, 'budgetMonth') ? 1 : 0, budgetMonth, Object.hasOwn(body, 'foodBudget') ? 1 : 0, foodBudget, entryId, owner);
   }
 
   if (isDebt && !creating && body.editScope === 'future') {

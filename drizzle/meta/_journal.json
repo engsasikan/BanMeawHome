@@ -64,6 +64,13 @@
       "when": 1795996808000,
       "tag": "0008_food_and_payment_budgets",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795996809000,
+      "tag": "0009_food_budget_selection",
+      "breakpoints": true
     }
   ]
 }

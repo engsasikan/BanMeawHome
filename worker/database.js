@@ -16,7 +16,7 @@ function createPostgresDb(connectionString) {
   const query = neon(connectionString, { fullResults: true });
   const wrap = result => ({
     results: result.rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
-      [key, ['foodAllowance', 'actualAmount', 'amount', 'quantity', 'lowAt', 'revision', 'invite_expires', 'dueDay', 'installmentNo', 'installmentTotal', 'active'].includes(key) && value !== null ? Number(value) : value]))),
+      [key, ['foodBudget', 'foodAllowance', 'actualAmount', 'amount', 'quantity', 'lowAt', 'revision', 'invite_expires', 'dueDay', 'installmentNo', 'installmentTotal', 'active'].includes(key) && value !== null ? Number(value) : value]))),
     meta: { changes: result.rowCount }
   });
   return {

@@ -225,17 +225,17 @@ function renderOverview(transactions, debts, income, expense, overdue) {
   const allocationHint = assigned.size ? '<section class="budget-allocation-notice"><p>รายรับที่รับจริงในเดือนนี้ มีการจัดไว้ใช้อีกเดือนหนึ่ง</p><div>' + [...assigned].map(([month, amount]) => '<button type="button" class="button secondary" data-action="go-budget" data-id="' + month + '">ดูงบ ' + shortMonth.format(monthDate(month)) + ' · ' + money(amount) + '</button>').join('') + '</div></section>' : '';
   return allocationHint + '<div class="dashboard-top"><section class="hero"><span class="hero-icon">' + icon('wallet') +
     '</span><h2 class="hero-name">' + (budget.available < 0 ? 'เงินไม่พอกันบิล ขาดอีก' : 'เงินเหลือหลังกันบิล') + '</h2><div class="hero-value">' + money(Math.abs(budget.available)) +
-    '</div><span class="period-label">' + icon('calendar') + 'งบเดือน ' + longMonth.format(monthDate(state.month)) +
+    '</div><span class="period-label">' + icon('calendar') + 'เงินรอบเดือน ' + longMonth.format(monthDate(state.month)) +
     '</span><p class="budget-hero-note">' + (budget.foodAllowance ? 'ยอดนี้รวมงบอาหารที่เหลือ แยกจากเงินใช้เรื่องอื่นให้แล้ว' : 'หักเงินที่จ่ายแล้ว และกันบิลที่ยังรอชำระแล้ว') + '</p></section><div class="summary-pair">' + (budget.foodAllowance ? stat('income', 'ในยอดนี้ เป็นงบอาหารที่เหลือ', budget.foodRemaining) + stat('balance', budget.freeAvailable < 0 ? 'เงินเรื่องอื่นขาดอีก' : 'ใช้เรื่องอื่นได้อีก', Math.abs(budget.freeAvailable)) : stat('income', 'เงินที่ยังไม่จ่ายออก', budget.cashRemaining) + stat('expense', 'กันไว้รอชำระบิล', budget.debtReserved + budget.plannedReserved)) + '</div></div>' + budgetUI.food(budget) + budgetUI.summary(budget) +
     '<div class="dashboard-bottom"><section class="panel">' +
     panelHeading('รายการในงบเดือนนี้', 'วันที่แสดงคือวันที่รับหรือจ่ายเงินจริง', button('add-income', 'เพิ่มรายรับ', 'secondary')) +
     (activity.length ? renderRows(activity.slice(0, 8), false, true) :
       empty('receipt', 'ยังไม่มีรายรับรายจ่ายในงบเดือนนี้', 'เพิ่มรายรับ หรือแก้ไขรายรับเดิมเพื่อจัดเงินมาใช้เดือนนี้', button('go-transactions', 'ดูรายรับรายจ่ายตามวันที่จริง'))) +
-    '</section><section class="panel debt-panel">' + panelHeading('หนี้ที่ต้องชำระในงบเดือนนี้',
-      longMonth.format(monthDate(state.month)), button('go-debts', 'ดูรายการหนี้', 'secondary')) +
+    '</section><section class="panel debt-panel">' + panelHeading('บิลที่กันเงินรอบนี้ไว้ชำระ',
+      longMonth.format(monthDate(budget.billMonth)), button('go-debts', 'ดูรายการหนี้', 'secondary')) +
     debtStrip(unpaid) + (debts.length ? renderRows(debts.slice(0, 4), true) :
       empty('calendar', 'ยังไม่มีหนี้ครบกำหนดในเดือนนี้', '', button('add-debt', 'เพิ่มรายการหนี้'))) +
-    '<div class="list-tools"><a class="button secondary" href="#pending">ดูรายการรอชำระ</a>' +
+    '<div class="list-tools"><button type="button" class="button secondary" data-action="go-pending-bills">ดูรายการรอชำระ</button>' +
     (overdue.length ? button('go-overdue', 'หนี้เกินกำหนด ' + overdue.length + ' รายการ', 'secondary') : '') + '</div></section></div>' +
     '<p class="item-note budget-report-note">หน้ารายรับรายจ่ายยังสรุปตามวันที่เงินจริงเข้าออก ส่วนหน้านี้สรุปตามเดือนงบประมาณที่จัดสรรไว้ รายการชำระหนี้และแผนรอชำระเลือกเงินก้อนที่ใช้จ่ายได้ โดยยังเก็บวันที่จริงและวันครบกำหนดไว้</p>' + renderSpending(budget.spending, true);
 }
@@ -287,7 +287,7 @@ function updateHeader() {
   $('add-label').textContent = tab === 'pending' ? 'วางแผนชำระ' : tab === 'debts' ? 'เพิ่มรายการหนี้' : 'เพิ่มรายการ';
   document.querySelector('.month-picker').hidden = ['household', 'plans'].includes(tab);
   $('add-entry').hidden = ['household', 'plans'].includes(tab);
-  $('month-label').textContent = (tab === 'overview' ? 'งบ ' : '') + shortMonth.format(monthDate(month));
+  $('month-label').textContent = (tab === 'overview' ? 'รอบ ' : '') + shortMonth.format(monthDate(month));
   $('month-field').setAttribute('aria-label', 'เลือกเดือน ' + longMonth.format(monthDate(month)));
   $('previous-month').disabled = month <= '2000-01';
   $('following-month').disabled = month >= '2099-12';
@@ -386,6 +386,7 @@ function navigate(tab) {
     history.pushState(null, '', '#' + tab);
     window.scrollTo(0, 0);
   }
+  if (tab === 'overview' && state.tab !== 'overview') state.month = state.activeBudgetMonth;
   state.tab = tab;
   return refresh();
 }
@@ -411,7 +412,7 @@ function showFormError(id, message = '') {
 function defaultDate(type) {
   const now = today();
   if (type === 'income' || (type === 'expense' && state.tab === 'overview')) return now;
-  if (type === 'debt' && state.tab === 'overview') return state.month + '-01';
+  if (type === 'debt' && state.tab === 'overview') return (state.data?.budget?.billMonth || state.month) + '-01';
   if (type === 'debt') {
     return (state.tab === 'debts' ? state.dueMonth : shiftMonth(state.month, 1)) + '-01';
   }
@@ -575,7 +576,7 @@ entryForm.addEventListener('submit', event => {
     const month = date.slice(0, 7);
     if (type === 'debt') {
       state.dueMonth = month;
-      if (state.tab !== 'debts' && month !== (state.tab === 'overview' ? state.month : shiftMonth(state.month, 1))) {
+      if (state.tab !== 'debts' && month !== (state.tab === 'overview' ? state.data?.budget?.billMonth || state.month : shiftMonth(state.month, 1))) {
         await navigate('debts');
         return;
       }
@@ -612,6 +613,8 @@ content.addEventListener('click', async event => {
   if (!target) return;
   const { action, id } = target.dataset;
   if (action === 'go-active-budget') { state.month = state.activeBudgetMonth; return navigate('overview'); }
+  if (action === 'go-pending-bills') { state.month = state.data.budget.billMonth; return navigate('pending'); }
+  if (action === 'budget-bills') return budgetUI.openBills();
   if (action === 'budget-food') return budgetUI.openFood();
   if (action === 'budget-opening') return budgetUI.openOpening();
   if (action === 'go-budget') return changeMonth(id);
@@ -626,7 +629,7 @@ content.addEventListener('click', async event => {
     return navigate('transactions');
   }
   if (action === 'go-debts' || action === 'go-overdue') {
-    state.dueMonth = state.tab === 'overview' ? state.month : shiftMonth(state.month, 1);
+    state.dueMonth = state.tab === 'overview' ? state.data.budget.billMonth : shiftMonth(state.month, 1);
     await navigate('debts');
     if (action === 'go-overdue') {
       const firstOverdue = content.querySelector('#overdue-panel, .badge.overdue');

@@ -1,3 +1,8 @@
+.food-budget-choice { display:flex; align-items:center; gap:.75rem; min-height:2.9rem; }
+.field .food-budget-choice input[type=checkbox] { width:1.35rem; height:1.35rem; min-height:1.35rem; margin:0; flex-shrink:0; accent-color:var(--violet); }
+.food-budget-choice span { min-width:0; }
+.budget-breakdown > .button { margin:.5rem 0; }
+
 .food-budget { margin:1rem 0; }
 .food-budget .panel-head { gap:1rem; align-items:flex-start; }
 .food-budget-values { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; margin:1rem 0; }

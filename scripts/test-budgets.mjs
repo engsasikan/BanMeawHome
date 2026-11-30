@@ -122,5 +122,30 @@ try {
   assert.equal((await budget('2027-01')).spentAmount,0);
   await call('/api/pending/'+planned.id+'/payment','PUT',{date,amount:118000,paymentMethod:'qr',budgetMonth:'invalid'},400);
 
-  console.log('PASS: food envelope without duplicate deduction, explicit payment funding month, salary-based defaults, actual dates preserved, legacy fallback, opening funds, monthly plans, validation and owner isolation.');
+  const novOwner = owner + '-november';
+  await call('/api/transactions','POST',{...salary,budgetMonth:'2026-11',amount:2576882},201,novOwner);
+  const foodExpense = {kind:'expense',title:'Meal',amount:7500,category:'อาหารและเครื่องดื่ม',date,note:'',paymentMethod:'qr',budgetMonth:'2026-11',foodBudget:true};
+  await call('/api/transactions','POST',foodExpense,201,novOwner);
+  const excludedFood = await call('/api/transactions','POST',{...foodExpense,title:'Outside food allowance',amount:73500,foodBudget:false},201,novOwner);
+  await call('/api/transactions','POST',{...foodExpense,title:'Other costs',amount:1487174,category:'อื่น ๆ',foodBudget:null},201,novOwner);
+  await call('/api/debts','POST',{title:'Rent',amount:500000,category:'อื่น ๆ',date:'2026-12-01',note:''},201,novOwner);
+  await call('/api/debts','POST',{title:'Other bill',amount:65500,category:'อื่น ๆ',date:'2026-12-21',note:''},201,novOwner);
+  await call('/api/pending','POST',{title:'Trip',amount:90000,category:'อื่น ๆ',date:'2026-12-25',month:'2026-12',note:'',repeat:'once'},201,novOwner);
+  await call('/api/budget','PUT',{month:'2026-11',foodAllowance:300000,foodMonth:'2026-12'},200,novOwner);
+  await call('/api/budget','PUT',{month:'2026-11',billMonth:'2026-12'},200,novOwner);
+  let november = await call('/api/budget?month=2026-11','GET',undefined,200,novOwner);
+  assert.equal(november.month,'2026-11');assert.equal(november.foodMonth,'2026-12');assert.equal(november.billMonth,'2026-12');
+  assert.equal(november.spentAmount,1568174);assert.equal(november.foodSpent,7500);assert.equal(november.available,353208);assert.equal(november.foodRemaining,292500);assert.equal(november.freeAvailable,60708);
+  const novemberLedger = await call('/api/ledger?month=2026-11&due=2026-11&budget=1','GET',undefined,200,novOwner);
+  assert.equal(novemberLedger.debts.length,2);assert.ok(novemberLedger.debts.every(d=>d.date.startsWith('2026-12')));
+  const preserveFood = {...foodExpense,title:'Outside food allowance',amount:73500};delete preserveFood.foodBudget;
+  await call('/api/transactions/'+excludedFood.id,'PUT',preserveFood,200,novOwner);
+  assert.equal((await call('/api/budget?month=2026-11','GET',undefined,200,novOwner)).foodSpent,7500,'omitted food field preserves exclusion');
+  await call('/api/transactions/'+excludedFood.id,'PUT',{...preserveFood,foodBudget:true},200,novOwner);
+  november=await call('/api/budget?month=2026-11','GET',undefined,200,novOwner);assert.equal(november.foodSpent,81000);assert.equal(november.spentAmount,1568174);
+  await call('/api/transactions','POST',{...foodExpense,foodBudget:'false'},400,novOwner);
+  await call('/api/budget','PUT',{month:'2026-11',foodAllowance:300000},200,novOwner);
+  assert.equal((await call('/api/budget?month=2026-11','GET',undefined,200,novOwner)).foodMonth,'2026-12');
+  await call('/api/budget','PUT',{month:'2026-11',billMonth:'2026-13'},400,novOwner);
+  console.log('PASS: November funds/December food and bills, per-expense food exclusions, food envelope without duplicate deduction, explicit payment funding month, salary-based defaults, actual dates preserved, legacy fallback, opening funds, monthly plans, validation and owner isolation.');
 } catch(error) { console.error(error.stack); process.exitCode=1; }
