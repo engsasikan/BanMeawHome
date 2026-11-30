@@ -274,3 +274,16 @@ dialog::backdrop { background: #1814308c; }
   .home-tabs button { flex: 1; justify-content: center; padding-inline: .42rem; font-size: .86rem; }
   .stock-amount { max-width: 7rem; }
 }
+.plan-filters { display:flex; gap:.7rem; align-items:center; flex-wrap:wrap; margin-bottom:1rem; }
+.plan-filters .field { margin:0; }
+.plan-list { display:grid; gap:1rem; }
+.plan-card { border:1px solid var(--border); padding:1rem; border-radius:.8rem; }
+.plan-card h3 { font-size:1.05rem; overflow-wrap:anywhere; }
+.share-list { list-style:none; padding:0; margin:.7rem 0 0; }
+.share-list li { display:flex; align-items:center; gap:.7rem; flex-wrap:wrap; padding:.6rem 0; border-top:1px solid var(--border); }
+.share-list li > span:first-child { flex:1; min-width:7rem; overflow-wrap:anywhere; }
+.split-members { border:1px solid var(--border); padding:.7rem; border-radius:.6rem; margin-bottom:1rem; }
+.member-share { display:grid; grid-template-columns:auto minmax(0,1fr) 7rem; align-items:center; gap:.6rem; padding:.4rem 0; }
+.custom-share { width:100%; padding:.4rem; border:1px solid var(--border); border-radius:.4rem; }
+.custom-share:disabled { background:#f3f0f8; color:#574d6f; }
+@media(max-width:700px) { .nav { grid-template-columns:repeat(5,minmax(0,1fr)); } .nav-link { font-size:.7rem; white-space:normal; text-align:center; } .home-tabs { flex-wrap:wrap; } .plan-card { padding:.75rem; } }

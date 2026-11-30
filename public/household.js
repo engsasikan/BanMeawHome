@@ -51,18 +51,18 @@ export function setupHousehold({
 
   function renderSetup() {
     return '<section class="panel home-setup"><div class="home-setup-intro"><span class="home-setup-icon">' + icon('home') +
-      '</span><h2>เริ่มใช้บ้านของเรา</h2><p>ใช้บ้านเดียวกันสองบัญชีเพื่อเห็นค่าใช้จ่ายและสต๊อกชุดเดียวกัน</p></div>' +
+      '</span><h2>เริ่มใช้บ้านของเรา</h2><p>เพิ่มสมาชิกหลายคน เพื่อดูหนี้ร่วมและสต๊อกชุดเดียวกัน</p></div>' +
       '<div class="home-setup-options"><div><h3>สร้างบ้านใหม่</h3><p>ตั้งชื่อบ้าน แล้วสร้างรหัสให้อีกคนเข้าร่วม</p>' +
       button('create', 'สร้างบ้าน', 'primary') + '</div><div><h3>มีรหัสเข้าบ้านแล้ว</h3><p>กรอกรหัสที่ได้รับจากเจ้าของบ้าน</p>' +
       button('join', 'เข้าร่วมบ้าน', 'secondary') + '</div></div></section>';
   }
 
   function renderToolbar(home) {
-    const partner = home.otherName ? 'คุณและ ' + escapeText(home.otherName) : 'รออีกคนเข้าร่วม';
+    const partner = home.members.map(m => escapeText(m.name) + (m.id === home.userId ? ' (ฉัน)' : '')).join(' · ');
     return '<section class="panel home-toolbar"><div class="home-identity"><span class="home-setup-icon">' + icon('home') +
       '</span><div><h2>' + escapeText(home.name) + '</h2><p>' + partner + '</p></div></div>' +
       '<div class="home-controls">' + button('refresh', icon('refresh') + 'อัปเดต', 'secondary') +
-      (home.isOwner && !home.otherName ? button('invite', 'รหัสเข้าบ้าน') : '') + '</div></section>' +
+      (home.isOwner ? button('invite', 'เชิญสมาชิก') : '') + '<a class="button secondary" href="#plans">หนี้ร่วม / ลูกหนี้</a></div></section>' +
       '<div class="home-tabs" role="group" aria-label="เมนูในบ้าน">' +
       ['splits', 'stock'].map(key => '<button type="button" data-home-action="tab" data-home-id="' + key +
       '" aria-pressed="' + (key === view) + '">' + (key === 'splits' ? icon('wallet') + 'หารค่าใช้จ่าย' : icon('stock') + 'สต๊อกของในบ้าน') +
@@ -70,6 +70,7 @@ export function setupHousehold({
   }
 
   function renderSplits(home, splits) {
+    if (home.members.length > 2) return '<section class="panel"><h2>หารหนี้ได้ทุกคนในบ้าน</h2><p>เลือกสมาชิก หารเท่ากันหรือกำหนดยอดแต่ละคน และตั้งวันจ่ายได้ในสมุดหนี้ร่วม</p><a class="button primary" href="#plans">เปิดหนี้ร่วม</a>' + (splits.length ? '<p class="item-note">รายการหารสองคนเดิมยังเก็บอยู่ในฐานข้อมูล</p>' : '') + '</section>';
     const partner = escapeText(home.otherName || '');
     const net = splits.reduce((sum, entry) =>
       entry.settledOn ? sum : sum + (entry.mine ? 1 : -1) * Math.floor(entry.amount / 2), 0);
@@ -210,7 +211,7 @@ export function setupHousehold({
   function showInvite() {
     const code = shortCode(invite.code);
     openDialog('รหัสเข้าบ้าน',
-      '<p class="action-text">ส่งรหัสนี้ให้อีกคนใช้ในหน้า “บ้านของเรา” รหัสใช้ได้ครั้งเดียวภายใน 3 วัน</p>' +
+      '<p class="action-text">ส่งรหัสนี้ให้สมาชิกใช้ในหน้า “บ้านของเรา” รหัสใช้เข้าร่วมได้หลายคนภายใน 3 วัน สร้างรหัสใหม่เพื่อยกเลิกรหัสเดิม สมาชิกต้องมีสิทธิ์เปิดเว็บนี้ด้วย</p>' +
       field('รหัสเข้าบ้าน', '<input id="active-invite" class="invite-code" readonly value="' + code + '">', 'active-invite') +
       '<div class="home-controls">' + button('copy-invite', 'คัดลอกรหัส') +
       button('rotate-invite', 'สร้างรหัสใหม่', 'secondary') + '</div>', '', null);

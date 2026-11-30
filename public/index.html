@@ -20,6 +20,7 @@
         <a class="nav-link" href="#overview" data-tab="overview"><span data-icon="grid"></span>ภาพรวม</a>
         <a class="nav-link" href="#transactions" data-tab="transactions"><span data-icon="list"></span>รายรับรายจ่าย</a>
         <a class="nav-link" href="#debts" data-tab="debts"><span data-icon="calendar"></span>หนี้ที่ต้องจ่าย</a>
+        <a class="nav-link" href="#plans" data-tab="plans"><span data-icon="users"></span>หนี้ร่วม / ลูกหนี้</a>
         <a class="nav-link" href="#household" data-tab="household"><span data-icon="home"></span>บ้านของเรา</a>
       </nav>
       <div class="sidebar-footer"><span data-icon="lock"></span>สมุดการเงินส่วนตัว</div>
@@ -129,6 +130,14 @@
     </form>
   </dialog>
 
+  <dialog id="plans-dialog" aria-labelledby="plans-title">
+    <form id="plans-form">
+      <div class="dialog-head"><h2 id="plans-title"></h2><button type="button" class="icon-button close-dialog" data-icon="close" aria-label="ปิด"></button></div>
+      <div id="plans-fields"></div>
+      <p class="form-error" id="plans-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" class="button secondary close-dialog">ยกเลิก</button><button type="submit" class="button primary">บันทึก</button></div>
+    </form>
+  </dialog>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

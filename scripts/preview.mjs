@@ -4,6 +4,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 
+try { process.loadEnvFile(); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+
 const { values: options } = parseArgs({
   options: {
     host: { type: 'string', default: '127.0.0.1' },
@@ -55,7 +57,7 @@ createServer(async (incoming, outgoing) => {
       headers,
       body: chunks.length ? Buffer.concat(chunks) : undefined
     });
-    const response = await worker.fetch(request, { DB: db });
+    const response = await worker.fetch(request, { DB: db, DATABASE_URL: process.env.DATABASE_URL });
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {

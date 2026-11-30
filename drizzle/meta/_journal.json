@@ -15,6 +15,13 @@
       "when": 1795996801000,
       "tag": "0001_household",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795996802000,
+      "tag": "0002_shared_debts",
+      "breakpoints": true
     }
   ]
 }

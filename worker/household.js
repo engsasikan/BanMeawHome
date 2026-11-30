@@ -29,13 +29,17 @@ async function homeChange(statement, message, status = 200) {
 
 async function currentHousehold(db, user) {
   const { results } = await db.prepare(`SELECT id, name, owner_id, owner_name, partner_id, partner_name
-    FROM households WHERE owner_id = ? OR partner_id = ?`).bind(user, user).all();
+    FROM households WHERE owner_id = ? OR partner_id = ? OR id IN
+      (SELECT home_id FROM household_members WHERE user_id = ?)`).bind(user, user, user).all();
   return results[0];
 }
 
 async function readHousehold(db, home, user) {
   if (!home) return json({ home: null });
   const isOwner = user === home.owner_id;
+  const members = await householdMembers(db, home);
+  const me = members.find(m => m.id === user);
+  const other = members.find(m => m.id !== user);
   const [splits, stock] = await db.batch([
     db.prepare(`SELECT id, title, amount, occurred_on AS date, settled_on AS settledOn, revision,
         (payer_id = ?) AS mine
@@ -45,9 +49,9 @@ async function readHousehold(db, home, user) {
   ]);
   return json({
     home: {
-      name: home.name, isOwner,
-      myName: isOwner ? home.owner_name : home.partner_name,
-      otherName: isOwner ? home.partner_name : home.owner_name
+      name: home.name, isOwner, members, userId: user,
+      myName: me?.name,
+      otherName: other?.name
     },
     splits: splits.results,
     stock: stock.results
@@ -62,7 +66,8 @@ async function createHousehold(request, db, user) {
   const statement = db.prepare(`INSERT INTO households (id, name, owner_id, owner_name)
     SELECT ?, ?, ?, ? WHERE NOT EXISTS (
       SELECT 1 FROM households WHERE owner_id = ? OR partner_id = ?
-    )`).bind(crypto.randomUUID(), name, user, alias, user, user);
+    ) AND NOT EXISTS (SELECT 1 FROM household_members WHERE user_id = ?)`)
+    .bind(crypto.randomUUID(), name, user, alias, user, user, user);
   return homeChange(statement, 'บัญชีนี้อยู่ในบ้านแล้ว', 201);
 }
 
@@ -72,11 +77,11 @@ async function joinHousehold(request, db, user) {
   const code = homeText(body?.code, 40).toLowerCase().replace(/[\s-]+/g, '');
   if (!alias || !/^[a-f0-9]{20}$/.test(code)) return homeError('กรอกชื่อของคุณและรหัสเข้าบ้านให้ครบ');
   const hash = await hashHouseholdInvite(code);
-  const statement = db.prepare(`UPDATE households
-    SET partner_id = ?, partner_name = ?, invite_hash = NULL, invite_expires = NULL
-    WHERE invite_hash = ? AND invite_expires > ? AND partner_id IS NULL AND owner_id <> ?
-      AND NOT EXISTS (SELECT 1 FROM households AS existing WHERE existing.owner_id = ? OR existing.partner_id = ?)`
-  ).bind(user, alias, hash, Date.now(), user, user, user);
+  const statement = db.prepare(`INSERT OR IGNORE INTO household_members(user_id, home_id, name)
+    SELECT ?, id, ? FROM households WHERE invite_hash = ? AND invite_expires > ? AND owner_id <> ?
+      AND NOT EXISTS (SELECT 1 FROM households WHERE owner_id = ? OR partner_id = ?)
+      AND NOT EXISTS (SELECT 1 FROM household_members WHERE user_id = ?)`
+  ).bind(user, alias, hash, Date.now(), user, user, user, user);
   return homeChange(statement, 'รหัสหมดอายุ ใช้ไปแล้ว หรือบัญชีนี้อยู่ในบ้านแล้ว', 201);
 }
 
@@ -85,10 +90,10 @@ async function makeHouseholdInvite(db, home, user) {
   const code = householdHex(crypto.getRandomValues(new Uint8Array(10)));
   const expires = Date.now() + inviteDuration;
   const statement = db.prepare(`UPDATE households SET invite_hash = ?, invite_expires = ?
-    WHERE id = ? AND owner_id = ? AND partner_id IS NULL`
+    WHERE id = ? AND owner_id = ?`
   ).bind(await hashHouseholdInvite(code), expires, home.id, user);
   const result = await statement.run();
-  return result.meta.changes ? json({ code, expires }, 201) : homeError('บ้านนี้มีสมาชิกสองคนแล้ว', 409);
+  return result.meta.changes ? json({ code, expires }, 201) : homeError('ไม่พบบ้านนี้', 409);
 }
 
 async function changeSplit(request, db, home, user, id, isSettlement) {
@@ -112,11 +117,12 @@ async function changeSplit(request, db, home, user, id, isSettlement) {
     'ไม่พบรายการที่ลบได้ ลองโหลดใหม่');
   }
 
-  if (!home.partner_id) return homeError('รอให้อีกคนเข้าร่วมบ้านก่อน', 409);
+  const members = await householdMembers(db, home);
+  if (members.length !== 2) return homeError('การหารคนละครึ่งใช้กับบ้านสองคน ใช้เมนูหนี้ร่วมสำหรับหลายคน', 409);
   const body = await request.json();
   const title = homeText(body?.title, 100);
   const payer = body?.payer === 'me' ? user : body?.payer === 'other'
-    ? (user === home.owner_id ? home.partner_id : home.owner_id) : null;
+    ? members.find(m => m.id !== user)?.id : null;
   if (!title || !payer || !numberInRange(body?.amount, 2, maxAmount) ||
       !validDate(body?.date) || body.date > today()) {
     return homeError('กรอกชื่อรายการ ผู้จ่าย วันที่ และยอดตั้งแต่ 0.02 บาท');

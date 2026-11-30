@@ -125,6 +125,8 @@ async function handleApi(request, url, env) {
   const owner = request.headers.get('oai-authenticated-user-id');
   if (!owner) return json({ error: 'เข้าสู่ระบบเพื่อเปิดสมุดการเงิน' }, 401);
 
+  if (url.pathname === '/api/plans' || url.pathname.startsWith('/api/plans/')) return handlePlans(request, url, env.DB, owner);
+
   if (request.method === 'GET' && url.pathname === '/api/ledger') {
     const selected = url.searchParams.get('month');
     const due = url.searchParams.get('due');
@@ -163,10 +165,12 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       try {
+        if (env.DATABASE_URL) env = { ...env, DB: createPostgresDb(env.DATABASE_URL) };
         return await handleApi(request, url, env);
       } catch (error) {
         if (error instanceof SyntaxError) return json({ error: 'รูปแบบข้อมูลไม่ถูกต้อง' }, 400);
-        console.error('Ledger operation failed', error?.message);
+        if (error?.code === '23505') return json({ error: 'มีรายการนี้อยู่แล้ว ลองโหลดข้อมูลล่าสุด' }, 409);
+        console.error('Ledger operation failed', error?.code || 'database_error');
         return json({ error: 'เชื่อมต่อสมุดการเงินไม่ได้ ลองอีกครั้ง' }, 500);
       }
     }
@@ -175,7 +179,8 @@ export default {
       '/': ['index.html', 'text/html; charset=UTF-8'],
       '/styles.css': ['styles.css', 'text/css; charset=UTF-8'],
       '/app.js': ['app.js', 'text/javascript; charset=UTF-8'],
-      '/household.js': ['household.js', 'text/javascript; charset=UTF-8']
+      '/household.js': ['household.js', 'text/javascript; charset=UTF-8'],
+      '/plans.js': ['plans.js', 'text/javascript; charset=UTF-8']
     };
     const route = routes[url.pathname];
     if (!route) return new Response('Not found', { status: 404 });

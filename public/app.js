@@ -1,4 +1,5 @@
 import { setupHousehold } from '/household.js';
+import { setupPlans } from '/plans.js';
 
 const $ = id => document.getElementById(id);
 const appZone = 'Asia/Bangkok';
@@ -25,7 +26,8 @@ const tabs = {
   overview: ['ภาพรวมการเงิน', 'สรุปรายรับ รายจ่าย และยอดหนี้ที่ต้องเตรียม'],
   transactions: ['รายรับรายจ่าย', 'ดูและแก้ไขรายการที่บันทึกไว้ตามเดือน'],
   debts: ['หนี้ที่ต้องจ่าย', 'ดูวันครบกำหนดและบันทึกการชำระ'],
-  household: ['บ้านของเรา', 'จดค่าใช้จ่ายร่วมกันและดูของที่มีในบ้าน']
+  household: ['บ้านของเรา', 'จัดการสมาชิก ค่าใช้จ่ายร่วม และของที่มีในบ้าน'],
+  plans: ['หนี้ร่วมและลูกหนี้', 'แบ่งยอดที่ต้องจ่าย และติดตามเงินที่คนอื่นต้องคืนเรา']
 };
 
 const icons = {
@@ -236,8 +238,8 @@ function updateHeader() {
   $('page-title').textContent = tabs[tab][0];
   $('page-subtitle').textContent = tabs[tab][1];
   $('add-label').textContent = tab === 'debts' ? 'เพิ่มหนี้' : 'เพิ่มรายการ';
-  document.querySelector('.month-picker').hidden = tab === 'household';
-  $('add-entry').hidden = tab === 'household';
+  document.querySelector('.month-picker').hidden = ['household', 'plans'].includes(tab);
+  $('add-entry').hidden = ['household', 'plans'].includes(tab);
   $('month-label').textContent = shortMonth.format(monthDate(month));
   $('month-field').setAttribute('aria-label', 'เลือกเดือน ' + longMonth.format(monthDate(month)));
   $('previous-month').disabled = month <= '2000-01';
@@ -287,6 +289,9 @@ function showNotice(message) {
 
 async function refresh() {
   const sequence = ++requestSequence;
+  if (state.tab === 'plans') {
+    showNotice(''); updateHeader(); return plans.refresh();
+  }
   if (state.tab === 'household') {
     showNotice('');
     updateHeader();
@@ -571,4 +576,5 @@ const household = setupHousehold({
   content, isActive: () => state.tab === 'household',
   api, escapeText, icon, money, inputAmount, today, shortDate, showToast, submitForm, showFormError
 });
+const plans = setupPlans({ content, isActive: () => state.tab === 'plans', api, escapeText, money, inputAmount, today, shortDate, showToast, submitForm, showFormError });
 matchLocation();
