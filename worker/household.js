@@ -49,7 +49,7 @@ async function readHousehold(db, home, user) {
   ]);
   return json({
     home: {
-      name: home.name, isOwner, members, userId: user,
+      name: home.name, isOwner, members: members.map(member => ({ ...member, isOwner: member.id === home.owner_id })), userId: user,
       myName: me?.name,
       otherName: other?.name
     },
@@ -151,7 +151,7 @@ async function changeStock(request, db, home, id, adjust) {
 
   const body = await request.json();
   if (adjust) {
-    if (body?.delta !== -1000 && body?.delta !== 1000) return homeError('จำนวนที่ปรับไม่ถูกต้อง');
+    if (!numberInRange(body?.delta, -stockLimit, stockLimit) || body.delta === 0) return homeError('จำนวนที่ปรับไม่ถูกต้อง');
     const statement = db.prepare(`UPDATE household_stock SET quantity = quantity + ?, revision = revision + 1
       WHERE id = ? AND home_id = ? AND quantity + ? BETWEEN 0 AND ?`
     ).bind(body.delta, id, home.id, body.delta, stockLimit);
@@ -191,6 +191,31 @@ async function handleHousehold(request, url, db, user) {
   if (path === '' && method === 'GET') return readHousehold(db, home, user);
   if (!home) return homeError('กรุณาสร้างหรือเข้าร่วมครัวเรือนก่อนดำเนินการ', 403);
   if (path === '/invite' && method === 'POST') return makeHouseholdInvite(db, home, user);
+
+  if (path === '' && method === 'PUT') {
+    if (home.owner_id !== user) return homeError('เฉพาะผู้ดูแลครัวเรือนเท่านั้นที่แก้ไขชื่อครัวเรือนได้', 403);
+    const body = await request.json();
+    const name = homeText(body?.name, 60);
+    if (!name) return homeError('กรุณาระบุชื่อครัวเรือน ไม่เกิน 60 ตัวอักษร');
+    return homeChange(db.prepare('UPDATE households SET name = ? WHERE id = ? AND owner_id = ?').bind(name, home.id, user), 'ไม่พบครัวเรือนที่สามารถแก้ไขได้');
+  }
+  const memberMatch = path.match(/^\/members\/([^/]+)$/);
+  if (memberMatch && method === 'PUT') {
+    let memberId;
+    try { memberId = decodeURIComponent(memberMatch[1]); } catch { return homeError('ข้อมูลสมาชิกไม่ถูกต้อง'); }
+    const members = await householdMembers(db, home);
+    if (!members.some(member => member.id === memberId)) return homeError('ไม่พบสมาชิกในครัวเรือนนี้', 404);
+    if (home.owner_id !== user && memberId !== user) return homeError('แก้ไขได้เฉพาะชื่อของตนเอง หรือให้ผู้ดูแลครัวเรือนดำเนินการ', 403);
+    const body = await request.json();
+    const name = homeText(body?.name, 40);
+    if (!name) return homeError('กรุณาระบุชื่อสมาชิก ไม่เกิน 40 ตัวอักษร');
+    const statement = memberId === home.owner_id
+      ? db.prepare('UPDATE households SET owner_name = ? WHERE id = ? AND owner_id = ?').bind(name, home.id, memberId)
+      : memberId === home.partner_id
+        ? db.prepare('UPDATE households SET partner_name = ? WHERE id = ? AND partner_id = ?').bind(name, home.id, memberId)
+        : db.prepare('UPDATE household_members SET name = ? WHERE home_id = ? AND user_id = ?').bind(name, home.id, memberId);
+    return homeChange(statement, 'ไม่พบสมาชิกที่สามารถแก้ไขได้');
+  }
 
   const match = path.match(/^\/(splits|stock)(?:\/([0-9a-f-]{36})(?:\/(settle|reopen|adjust))?)?$/);
   if (!match) return homeError('ไม่พบหน้าที่ระบุ', 404);

@@ -22,7 +22,8 @@ export function setupHousehold({
   const dialog = byId('house-dialog');
   const form = byId('house-form');
   let data;
-  let view = 'splits';
+  let view = 'members';
+  let stockFilter = 'all';
   let search = '';
   let readId = 0;
   let perform;
@@ -58,18 +59,29 @@ export function setupHousehold({
   }
 
   function renderToolbar(home) {
-    const partner = home.members.map(m => escapeText(m.name) + (m.id === home.userId ? ' (ตนเอง)' : '')).join(' · ');
     return '<section class="panel home-toolbar"><div class="home-identity"><span class="home-setup-icon">' + icon('home') +
-      '</span><div><h2>' + escapeText(home.name) + '</h2><p>' + partner + '</p></div></div>' +
-      '<div class="home-controls">' + button('refresh', icon('refresh') + 'ปรับปรุงข้อมูล', 'secondary') +
-      (home.isOwner ? button('invite', 'เชิญสมาชิก') : '') + '<a class="button secondary" href="#plans">หนี้สินร่วม / ลูกหนี้</a></div></section>' +
-      '<div class="home-tabs" role="group" aria-label="เมนูในบ้าน">' +
-      ['splits', 'stock'].map(key => '<button type="button" data-home-action="tab" data-home-id="' + key +
-      '" aria-pressed="' + (key === view) + '">' + (key === 'splits' ? icon('wallet') + 'แบ่งค่าใช้จ่าย' : icon('stock') + 'วัสดุคงเหลือภายในบ้าน') +
-      '</button>').join('') + '</div>';
+      '</span><div><h2>' + escapeText(home.name) + '</h2><p>สมาชิก ' + home.members.length + ' คน · คลังของใช้ร่วมกัน</p></div></div>' +
+      '<div class="home-controls">' + button('refresh', icon('refresh') + 'โหลดข้อมูลล่าสุด', 'secondary') + '</div></section>' +
+      '<div class="home-tabs household-tabs" role="group" aria-label="เมนูในครัวเรือน">' +
+      [['members', 'users', 'สมาชิก'], ['stock', 'stock', 'คลังของใช้'], ['splits', 'wallet', 'ค่าใช้จ่ายร่วม']].map(([key, symbol, label]) => '<button type="button" data-home-action="tab" data-home-id="' + key +
+      '" aria-pressed="' + (key === view) + '">' + icon(symbol) + label + '</button>').join('') + '</div>';
+  }
+
+  function renderMembers(home) {
+    return '<section class="panel household-members"><div class="panel-head"><div><h2>สมาชิกในครัวเรือน</h2><p>' + home.members.length + ' คน · ใช้คลังของใช้และจัดสรรค่าใช้จ่ายร่วมกัน</p></div>' +
+      (home.isOwner ? button('invite', icon('plus') + 'เชิญสมาชิก', 'primary') : '') + '</div><ul class="household-member-list">' +
+      home.members.map(member => '<li><span class="household-avatar" aria-hidden="true">' + escapeText([...member.name][0] || '•') + '</span><div><h3>' + escapeText(member.name) + (member.id === home.userId ? ' <span class="item-meta">(ตนเอง)</span>' : '') + '</h3><p class="item-meta">' + (member.isOwner ? 'ผู้ดูแลครัวเรือน' : 'สมาชิก') + '</p></div>' +
+        ((home.isOwner || member.id === home.userId) ? rowButton('edit-member', 'edit', 'แก้ไขชื่อ ' + escapeText(member.name), member) : '') + '</li>').join('') + '</ul>' +
+      '<div class="household-guidance"><h3>เข้าร่วมบ้านเดียวกันอย่างไร</h3><ol><li>ให้สมาชิกเปิดเว็บใน Safari หรือ Chrome แล้วเข้าสู่ระบบด้วย Google ของตนเอง</li><li>ผู้ดูแลกด “เชิญสมาชิก” และส่งรหัสให้</li><li>สมาชิกเลือกเมนูครัวเรือน แล้วกด “เข้าร่วมครัวเรือน” เพื่อกรอกรหัส</li></ol><p class="item-note">รหัสมีอายุ 3 วัน ข้อมูลการเงินส่วนตัวของแต่ละบัญชียังคงแยกกัน</p></div>' +
+      (home.isOwner ? '<div class="household-settings">' + button('rename-home', 'แก้ไขชื่อครัวเรือน', 'secondary') + '</div>' : '<p class="item-note">ผู้ดูแลครัวเรือนเป็นผู้สร้างรหัสเชิญสมาชิก</p>') + '</section>';
   }
 
   function renderSplits(home, splits) {
+    return '<section class="panel household-expenses"><div class="panel-head"><div><h2>ค่าใช้จ่ายร่วมในครัวเรือน</h2><p>เลือกสมาชิกที่รับผิดชอบ หารเท่ากันหรือกำหนดยอดรายคน พร้อมกำหนดชำระ</p></div></div><a class="button primary" href="#plans">จัดการหนี้สินร่วม / ลูกหนี้</a><p class="item-note">รองรับสมาชิกหลายคน การบันทึกชำระในเมนูหนี้ร่วมยังไม่สร้างรายจ่ายส่วนตัวอัตโนมัติ</p></section>' +
+      (splits.length ? '<details class="panel legacy-splits"><summary>รายการแบ่งค่าใช้จ่ายเดิม (' + splits.length + ' รายการ)</summary>' + renderLegacySplits(home, splits) + '</details>' : '');
+  }
+
+  function renderLegacySplits(home, splits) {
     if (home.members.length > 2) return '<section class="panel"><h2>จัดสรรภาระหนี้ร่วมสำหรับสมาชิก</h2><p>เลือกสมาชิก แบ่งยอดเท่ากันหรือกำหนดยอดรายบุคคล และระบุวันครบกำหนดในเมนูหนี้สินร่วม</p><a class="button primary" href="#plans">ดูหนี้สินร่วม</a>' + (splits.length ? '<p class="item-note">ระบบยังเก็บรักษารายการแบ่งค่าใช้จ่ายเดิมของสมาชิกสองคน</p>' : '') + '</section>';
     const partner = escapeText(home.otherName || '');
     const net = splits.reduce((sum, entry) =>
@@ -105,36 +117,35 @@ export function setupHousehold({
 
   function stockRows(stock) {
     const query = search.trim().toLocaleLowerCase('th');
-    const visible = query ? stock.filter(item =>
-      (item.title + ' ' + (item.barcode || '')).toLocaleLowerCase('th').includes(query)) : stock;
+    const visible = stock.filter(item => (!query || (item.title + ' ' + (item.barcode || '')).toLocaleLowerCase('th').includes(query)) &&
+      (stockFilter === 'all' || (stockFilter === 'out' ? item.quantity === 0 : item.quantity > 0 && isLow(item))))
+      .sort((a, b) => Number(b.quantity === 0) - Number(a.quantity === 0) || Number(isLow(b)) - Number(isLow(a)) || a.title.localeCompare(b.title, 'th'));
     if (!visible.length) return stock.length
-      ? blank('stock', 'ไม่พบวัสดุตามคำค้น', 'กรุณาค้นหาด้วยชื่อวัสดุหรือบาร์โค้ด')
-      : blank('stock', 'ยังไม่มีรายการวัสดุคงเหลือ', 'เพิ่มรายการวัสดุ เช่น น้ำดื่ม อาหารสัตว์ หรือของใช้ภายในบ้าน');
-
-    return '<ul class="item-list">' + visible.map(item => {
+      ? blank('stock', 'ไม่พบของใช้ในรายการที่เลือก', 'ลองเปลี่ยนคำค้นหาหรือเลือกดูทั้งหมด')
+      : blank('stock', 'เริ่มจัดคลังของใช้ในบ้าน', 'เพิ่มน้ำดื่ม อาหารสัตว์ น้ำยาซักผ้า หรือของใช้ที่ต้องการติดตามจำนวน');
+    return '<div class="household-stock-list">' + visible.map(item => {
       const low = isLow(item);
-      return '<li class="item has-actions home-row"><span class="row-icon">' + icon('stock') + '</span>' +
-        '<div><div class="item-title">' + escapeText(item.title) + '</div>' +
-        (item.barcode ? '<div class="item-meta">บาร์โค้ด ' + escapeText(item.barcode) + '</div>' : '') +
-        (low ? '<span class="badge overdue">' + (item.quantity === 0 ? 'หมด' : 'ใกล้หมด') + '</span>' : '') +
-        '</div><div class="item-amount stock-amount">' + formatUnits(item.quantity) + ' ' + escapeText(item.unit) +
-        '</div><div class="item-actions stock-actions">' +
-        rowButton('decrease-stock', 'minus', 'ลดวัสดุคงเหลือ 1 หน่วย', item, item.quantity < 1000) +
-        rowButton('increase-stock', 'plus', 'เพิ่มวัสดุคงเหลือ 1 หน่วย', item, item.quantity > (stockMax - 1) * 1000) +
-        rowButton('edit-stock', 'edit', 'แก้ไขวัสดุคงเหลือ', item) +
-        rowButton('delete-stock', 'trash', 'ลบวัสดุคงเหลือ', item) +
-        '</div></li>';
-    }).join('') + '</ul>';
+      return '<article class="household-stock-item"><div class="household-stock-heading"><div><h3>' + escapeText(item.title) + '</h3><p class="item-meta">' + (item.barcode ? 'บาร์โค้ด ' + escapeText(item.barcode) : 'ของใช้ในครัวเรือน') + '</p></div><span class="badge ' + (low ? 'overdue' : 'paid') + '">' + (item.quantity === 0 ? 'หมดแล้ว' : low ? 'ใกล้หมด' : 'มีพร้อมใช้') + '</span></div>' +
+        '<div class="household-stock-balance"><p>คงเหลือ</p><strong>' + formatUnits(item.quantity) + '<span>' + escapeText(item.unit) + '</span></strong><p class="item-meta">' + (item.lowAt === null ? 'ยังไม่ได้ตั้งเกณฑ์แจ้งเตือน' : 'แจ้งเตือนเมื่อเหลือไม่เกิน ' + formatUnits(item.lowAt) + ' ' + escapeText(item.unit)) + '</p></div>' +
+        '<div class="household-stock-actions">' + button('refill-stock', icon('plus') + 'เติมของ', 'subtle', item) +
+        '<button type="button" class="button secondary" data-home-action="use-stock" data-home-id="' + escapeText(item.id) + '"' + (item.quantity === 0 ? ' disabled' : '') + '>' + icon('minus') + 'บันทึกใช้</button>' +
+        '<details class="stock-more"><summary aria-label="จัดการ ' + escapeText(item.title) + '">เพิ่มเติม</summary><div>' + button('edit-stock', 'แก้ไขรายละเอียด', 'secondary', item) + button('delete-stock', 'ลบรายการ', 'secondary', item) + '</div></details></div></article>';
+    }).join('') + '</div>';
+  }
+
+  function stockFilterControls(stock) {
+    return [['all', 'ทั้งหมด', stock.length], ['low', 'ใกล้หมด', stock.filter(item => item.quantity > 0 && isLow(item)).length], ['out', 'หมดแล้ว', stock.filter(item => item.quantity === 0).length]]
+      .map(([key, label, count]) => '<button type="button" class="button secondary" data-home-action="stock-filter" data-home-id="' + key + '" aria-pressed="' + (key === stockFilter) + '">' + label + ' (' + count + ')</button>').join('');
   }
 
   function renderStock(stock) {
     const low = stock.filter(isLow).length;
-    return '<section class="panel" id="house-panel"><div class="panel-head"><div><h2>วัสดุคงเหลือภายในบ้าน</h2><p>' +
-      stock.length + ' รายการ' + (low ? ' · ใกล้หมดหรือหมด ' + low + ' รายการ' : '') + '</p></div>' +
-      button('add-stock', icon('plus') + 'เพิ่มวัสดุ', 'primary') + '</div>' +
-      '<label class="sr-only" for="house-search">ค้นหาวัสดุคงเหลือ</label><input id="house-search" type="search" class="home-search" ' +
-      'placeholder="ค้นหาชื่อหรือบาร์โค้ด" value="' + escapeText(search) + '">' +
-      '<div id="house-stock-results">' + stockRows(stock) + '</div></section>';
+    return '<section class="panel household-stock" id="house-panel"><div class="panel-head"><div><h2>คลังของใช้ในบ้าน</h2><p>' + stock.length + ' รายการ · สมาชิกทุกคนปรับจำนวนร่วมกันได้</p></div>' +
+      button('add-stock', icon('plus') + 'เพิ่มของใช้', 'primary') + '</div>' +
+      '<div class="stock-restock-summary"><div><p>ต้องเติมของ</p><strong id="stock-restock-count">' + low + ' รายการ</strong></div><p>ตรวจของใกล้หมดและหมดแล้วก่อนซื้อเพิ่ม</p></div>' +
+      '<label class="sr-only" for="house-search">ค้นหาของใช้ในบ้าน</label><input id="house-search" type="search" class="home-search" autocomplete="off" placeholder="ค้นหาชื่อของใช้หรือบาร์โค้ด" value="' + escapeText(search) + '">' +
+      '<div class="stock-filters" id="house-stock-filters" role="group" aria-label="สถานะของใช้">' + stockFilterControls(stock) + '</div>' +
+      '<div id="house-stock-results" aria-live="polite">' + stockRows(stock) + '</div></section>';
   }
 
   function render() {
@@ -144,8 +155,8 @@ export function setupHousehold({
       return;
     }
     const { home, splits, stock } = data;
-    content.innerHTML = '<div class="single-stack">' + renderToolbar(home) +
-      (view === 'stock' ? renderStock(stock) : renderSplits(home, splits)) + '</div>';
+    content.innerHTML = '<div class="single-stack household-page">' + renderToolbar(home) +
+      (view === 'members' ? renderMembers(home) : view === 'stock' ? renderStock(stock) : renderSplits(home, splits)) + '</div>';
   }
 
   async function refresh({ quiet = false } = {}) {
@@ -155,11 +166,12 @@ export function setupHousehold({
     if (!quiet) content.innerHTML = '<div class="loading"><span></span>กำลังโหลดข้อมูลครัวเรือน</div>';
     try {
       const result = await api('/api/home');
-      if (read !== readId) return;
+      if (read !== readId || !isActive()) return;
       if (quiet && data && JSON.stringify(result) === JSON.stringify(data)) return;
       data = result;
-      if (data.home?.otherName) invite = undefined;
       if (document.activeElement?.id === 'house-search') {
+        byId('stock-restock-count').textContent = data.stock.filter(isLow).length + ' รายการ';
+        byId('house-stock-filters').innerHTML = stockFilterControls(data.stock);
         byId('house-stock-results').innerHTML = stockRows(data.stock);
         return;
       }
@@ -212,6 +224,7 @@ export function setupHousehold({
     const code = shortCode(invite.code);
     openDialog('รหัสเชิญเข้าร่วม',
       '<p class="action-text">แจ้งรหัสนี้แก่สมาชิกเพื่อเข้าร่วมผ่านเมนูครัวเรือน รหัสมีอายุ 3 วันและรองรับสมาชิกหลายคน การสร้างรหัสใหม่จะยกเลิกรหัสเดิม สมาชิกต้องสามารถเข้าสู่ระบบแอปพลิเคชันได้</p>' +
+      '<p class="item-note">ใช้ได้ถึง ' + escapeText(new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' }).format(new Date(invite.expires))) + '</p>' +
       field('รหัสเชิญเข้าร่วม', '<input id="active-invite" class="invite-code" readonly value="' + code + '">', 'active-invite') +
       '<div class="home-controls">' + button('copy-invite', 'คัดลอกรหัส') +
       button('rotate-invite', 'สร้างรหัสใหม่', 'secondary') + '</div>', '', null);
@@ -237,22 +250,42 @@ export function setupHousehold({
   }
 
   function openStock(item) {
-    const fields = textField('stock-title', 'ชื่อวัสดุ', item?.title || '', 'เช่น น้ำดื่ม', 100) +
+    const fields = textField('stock-title', 'ชื่อของใช้', item?.title || '', 'เช่น น้ำดื่ม', 100) +
       '<div class="form-row">' +
       textField('stock-quantity', 'จำนวนคงเหลือ', item ? item.quantity / 1000 : '', '0', 10, false, 'decimal') +
       textField('stock-unit', 'หน่วย', item?.unit || '', 'เช่น ขวด', 30) + '</div>' +
       textField('stock-low', 'แจ้งเตือนเมื่อคงเหลือไม่เกิน (ไม่บังคับ)',
         item?.lowAt == null ? '' : item.lowAt / 1000, 'เช่น 2', 10, true, 'decimal') +
       textField('stock-barcode', 'บาร์โค้ด (ไม่บังคับ)', item?.barcode || '', 'พิมพ์หรือวางบาร์โค้ด', 40, true);
-    openDialog(item ? 'แก้ไขวัสดุคงเหลือ' : 'เพิ่มรายการวัสดุ', fields, 'บันทึก', async () => {
+    openDialog(item ? 'แก้ไขของใช้ในบ้าน' : 'เพิ่มของใช้ในบ้าน', fields, 'บันทึก', async () => {
       await api('/api/home/stock' + (item ? '/' + item.id : ''), item ? 'PUT' : 'POST', {
         title: byId('stock-title').value, unit: byId('stock-unit').value, barcode: byId('stock-barcode').value.trim(),
         quantity: parseQuantity(byId('stock-quantity').value),
         lowAt: parseQuantity(byId('stock-low').value, true), revision: item?.revision
       });
-      if (!item) search = '';
+      if (!item) { search = ''; stockFilter = 'all'; }
       return 'บันทึกวัสดุคงเหลือสำเร็จ';
     });
+  }
+
+  function openStockAdjustment(item, refill) {
+    openDialog(refill ? 'เติมของเข้าคลัง' : 'บันทึกการใช้ของ', '<p class="action-text">' + escapeText(item.title) + '</p><p class="item-note">คงเหลือ ' + formatUnits(item.quantity) + ' ' + escapeText(item.unit) + '</p>' +
+      textField('stock-adjust-quantity', (refill ? 'จำนวนที่เติม' : 'จำนวนที่ใช้') + ' (' + escapeText(item.unit) + ')', refill || item.quantity >= 1000 ? '1' : item.quantity / 1000, 'เช่น 1 หรือ 0.5', 10, false, 'decimal') + '<p id="stock-adjust-preview" class="item-note" aria-live="polite"></p>', 'บันทึก', async () => {
+        const quantity = parseQuantity(byId('stock-adjust-quantity').value);
+        if (!quantity) throw new Error('กรุณาระบุจำนวนมากกว่า 0');
+        if (!refill && quantity > item.quantity) throw new Error('จำนวนที่ใช้มากกว่ายอดคงเหลือ กรุณาตรวจสอบอีกครั้ง');
+        await api('/api/home/stock/' + item.id + '/adjust', 'POST', { delta: refill ? quantity : -quantity });
+        return refill ? 'เติมของเข้าคลังแล้ว' : 'บันทึกการใช้ของแล้ว';
+      });
+    const input = byId('stock-adjust-quantity');
+    const preview = () => {
+      try {
+        const remaining = item.quantity + (refill ? 1 : -1) * parseQuantity(input.value);
+        byId('stock-adjust-preview').textContent = remaining < 0 ? 'จำนวนที่ใช้มากกว่ายอดคงเหลือ' : remaining > stockMax * 1000 ? 'จำนวนเกินค่าสูงสุดที่รองรับ' : 'หลังบันทึกจะเหลือ ' + formatUnits(remaining) + ' ' + item.unit;
+      } catch { byId('stock-adjust-preview').textContent = 'ระบุจำนวน ทศนิยมได้ไม่เกิน 3 ตำแหน่ง'; }
+    };
+    input.addEventListener('input', preview);
+    preview();
   }
 
   function confirmChange(action, item) {
@@ -348,11 +381,30 @@ export function setupHousehold({
       content.querySelector('[data-home-action="tab"][data-home-id="' + id + '"]')?.focus();
       return;
     }
+    if (action === 'stock-filter') {
+      stockFilter = id;
+      render();
+      content.querySelector('[data-home-action="stock-filter"][data-home-id="' + id + '"]')?.focus();
+      return;
+    }
+    if (action === 'rename-home') return openDialog('แก้ไขชื่อครัวเรือน', textField('rename-home-name', 'ชื่อครัวเรือน', data.home.name, 'เช่น บ้านแมว', 60), 'บันทึก', async () => {
+      await api('/api/home', 'PUT', { name: byId('rename-home-name').value });
+      return 'บันทึกชื่อครัวเรือนแล้ว';
+    });
+    if (action === 'edit-member') {
+      const member = data.home.members.find(m => m.id === id);
+      if (!member) return;
+      return openDialog('แก้ไขชื่อสมาชิก', textField('member-name', 'ชื่อที่แสดงในครัวเรือน', member.name, 'ชื่อสมาชิก', 40) + '<p class="item-note">เปลี่ยนเฉพาะชื่อที่แสดงในครัวเรือน ไม่เปลี่ยนบัญชี Google หรือเจ้าของข้อมูล</p>', 'บันทึก', async () => {
+        await api('/api/home/members/' + encodeURIComponent(member.id), 'PUT', { name: byId('member-name').value });
+        return 'บันทึกชื่อสมาชิกแล้ว';
+      });
+    }
     if (action === 'add-stock') return openStock();
     if (action === 'add-split') return openSplit();
     const stock = action.endsWith('-stock');
     const item = (stock ? data?.stock : data?.splits)?.find(entry => entry.id === id);
     if (!item) return;
+    if (action === 'refill-stock' || action === 'use-stock') return openStockAdjustment(item, action === 'refill-stock');
     if (action === 'edit-stock') return openStock(item);
     if (action === 'edit-split') return openSplit(item);
     if (action === 'increase-stock' || action === 'decrease-stock') {

@@ -1,3 +1,50 @@
+.household-page .home-toolbar { align-items:center; gap:1rem; }
+.household-page .home-toolbar h2 { overflow-wrap:anywhere; }
+.household-page .home-identity { min-width:0; }
+.household-page .home-identity > div { min-width:0; }
+.household-page .home-controls { margin:0; }
+.household-page .household-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; gap:.25rem; }
+.household-tabs button { justify-content:center; min-width:0; min-height:3.2rem; white-space:normal; }
+.household-members .panel-head { align-items:flex-start; gap:1rem; }
+.household-member-list { list-style:none; padding:0; margin:1rem 0; }
+.household-member-list > li { display:grid; grid-template-columns:2.9rem minmax(0,1fr) auto; align-items:center; gap:.85rem; padding:1rem 0; border-bottom:1px solid var(--border); }
+.household-avatar { display:grid; place-items:center; width:2.9rem; height:2.9rem; border-radius:50%; background:#eee6fd; color:var(--violet-dark); font-size:1.2rem; font-weight:750; }
+.household-member-list h3 { font-size:1.05rem; overflow-wrap:anywhere; }
+.household-member-list .icon-button { min-width:2.8rem; min-height:2.8rem; }
+.household-guidance { margin-top:1.25rem; }
+.household-guidance h3 { font-size:1rem; }
+.household-guidance ol { padding-left:1.3rem; margin:.65rem 0; color:var(--muted); }
+.household-guidance li { padding:.25rem 0; }
+.household-settings { margin-top:1rem; }
+.household-stock .panel-head { align-items:flex-start; gap:.75rem; }
+.household-stock .home-search { width:100%; min-height:3rem; padding:.65rem .85rem; font-size:1rem; margin-bottom:.75rem; }
+.stock-restock-summary { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem; margin:.4rem 0 1rem; border-radius:1rem; background:#f1eafe; }
+.stock-restock-summary strong { display:block; font-size:1.4rem; color:var(--violet-dark); }
+.stock-restock-summary > p { max-width:15rem; color:var(--muted); font-size:.9rem; }
+.stock-filters { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:.75rem; }
+.stock-filters [aria-pressed=true] { background:var(--violet); color:white; border-color:var(--violet); }
+.household-stock-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.household-stock-item { border:1px solid var(--border); border-radius:1rem; padding:1rem; min-width:0; }
+.household-stock-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:.75rem; }
+.household-stock-heading > div { min-width:0; }
+.household-stock-heading h3 { font-size:1.05rem; overflow-wrap:anywhere; }
+.household-stock-heading .badge { flex-shrink:0; margin:0; }
+.household-stock-heading .item-meta { overflow-wrap:anywhere; }
+.household-stock-balance { margin:.9rem 0; }
+.household-stock-balance > p:first-child { color:var(--muted); font-size:.875rem; }
+.household-stock-balance strong { font-family:system-ui,sans-serif; font-size:1.8rem; line-height:1.5; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.household-stock-balance strong > span { font-family:inherit; font-size:1rem; font-weight:500; margin-left:.5rem; }
+.household-stock-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+.household-stock-actions .button { min-height:2.9rem; justify-content:center; }
+.stock-more { grid-column:1 / -1; }
+.stock-more summary { cursor:pointer; min-height:2.75rem; padding:.6rem 0; color:var(--muted); font-size:.9rem; }
+.stock-more > div { display:flex; flex-wrap:wrap; gap:.5rem; padding-top:.5rem; }
+.stock-more > div > .button { flex:1; }
+.household-expenses > .button { margin:.75rem 0; }
+.legacy-splits > summary { min-height:2.75rem; cursor:pointer; font-weight:650; }
+.legacy-splits > .panel { box-shadow:none; border:0; padding:1rem 0 0; }
+@media(max-width:700px) { .household-stock-list { grid-template-columns:1fr; } .household-page .home-toolbar { flex-direction:column; align-items:stretch; } .household-page .home-toolbar .button { width:100%; justify-content:center; } .household-page .household-tabs button { flex-direction:column; gap:.3rem; padding:.65rem .25rem; font-size:.85rem; } .household-members .panel-head, .household-stock .panel-head { flex-wrap:wrap; } .household-members .panel-head > .button, .household-stock .panel-head > .button { width:100%; justify-content:center; } .stock-restock-summary { flex-wrap:wrap; gap:.4rem; } .stock-restock-summary > p { max-width:none; } }
+
 .auth-browser-help { margin:1rem 0; padding:1rem; background:#f1eafe; border:1px solid #ded2f5; border-radius:.85rem; color:var(--ink); }
 .auth-browser-help > p { margin:0 0 .75rem; font-size:.9rem; }
 .auth-browser-help .button { width:100%; min-height:2.9rem; white-space:normal; }
