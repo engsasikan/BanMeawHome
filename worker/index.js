@@ -122,7 +122,7 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
 }
 
 async function handleApi(request, url, env) {
-  const owner = request.headers.get('oai-authenticated-user-id');
+  const owner = await authenticatedUser(request, env);
   if (!owner) return json({ error: 'เข้าสู่ระบบเพื่อเปิดสมุดการเงิน' }, 401);
 
   if (url.pathname === '/api/plans' || url.pathname.startsWith('/api/plans/')) return handlePlans(request, url, env.DB, owner);
@@ -163,6 +163,9 @@ function rejectWrite(request, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/auth-config' && request.method === 'GET') {
+      return json({ provider: env.AUTH_PROVIDER === 'sites' ? 'sites' : 'neon', baseUrl: env.NEON_AUTH_BASE_URL || null });
+    }
     if (url.pathname.startsWith('/api/')) {
       try {
         if (env.DATABASE_URL) env = { ...env, DB: createPostgresDb(env.DATABASE_URL) };
@@ -180,12 +183,15 @@ export default {
       '/styles.css': ['styles.css', 'text/css; charset=UTF-8'],
       '/app.js': ['app.js', 'text/javascript; charset=UTF-8'],
       '/household.js': ['household.js', 'text/javascript; charset=UTF-8'],
-      '/plans.js': ['plans.js', 'text/javascript; charset=UTF-8']
+      '/plans.js': ['plans.js', 'text/javascript; charset=UTF-8'],
+      '/bootstrap.js': ['bootstrap.js', 'text/javascript; charset=UTF-8']
     };
     const route = routes[url.pathname];
     if (!route) return new Response('Not found', { status: 404 });
     return new Response(assets[route[0]], {
-      headers: { ...pageHeaders, 'Content-Type': route[1], 'Cache-Control': 'no-cache' }
+      headers: { ...pageHeaders,
+        'Content-Security-Policy': pageHeaders['Content-Security-Policy'].replace("connect-src 'self'", "connect-src 'self'" + (env.NEON_AUTH_BASE_URL ? ' ' + new URL(env.NEON_AUTH_BASE_URL).origin : '')),
+        'Content-Type': route[1], 'Cache-Control': 'no-cache' }
     });
   }
 };

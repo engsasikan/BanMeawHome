@@ -18,7 +18,7 @@ async function call(user, path, method = 'GET', body, status = 200) {
   const response = await worker.fetch(new Request('https://test.banmeaw.local' + path, {
     method, headers: { 'oai-authenticated-user-id': user, Origin: 'https://test.banmeaw.local', 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body)
-  }), { DATABASE_URL: input.url });
+  }), { DATABASE_URL: input.url, AUTH_PROVIDER: 'sites' });
   const result = await response.json();
   assert.equal(response.status, status, path + ': ' + JSON.stringify(result));
   return result;

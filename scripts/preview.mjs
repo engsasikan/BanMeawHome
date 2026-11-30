@@ -57,7 +57,7 @@ createServer(async (incoming, outgoing) => {
       headers,
       body: chunks.length ? Buffer.concat(chunks) : undefined
     });
-    const response = await worker.fetch(request, { DB: db, DATABASE_URL: process.env.DATABASE_URL });
+    const response = await worker.fetch(request, { DB: db, DATABASE_URL: process.env.DATABASE_URL, AUTH_PROVIDER: process.env.NEON_AUTH_BASE_URL ? 'neon' : 'sites', NEON_AUTH_BASE_URL: process.env.NEON_AUTH_BASE_URL });
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     outgoing.end(Buffer.from(await response.arrayBuffer()));
   } catch (error) {

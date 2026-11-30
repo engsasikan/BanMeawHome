@@ -3,13 +3,19 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prepare": "npm run build",
     "build": "node scripts/build.mjs",
-    "dev": "node scripts/preview.mjs"
+    "dev": "node scripts/preview.mjs",
+    "deploy": "wrangler deploy",
+    "test:auth": "npm run build && node scripts/test-auth.mjs"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^1.2.2"
+    "@neon/auth": "^0.8.2",
+    "@neondatabase/serverless": "^1.2.2",
+    "jose": "^6.2.18"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "wrangler": "^4.169.1"
   }
 }

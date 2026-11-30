@@ -267,6 +267,7 @@ function render() {
 
 async function api(path, method = 'GET', data) {
   const options = { method, headers: { Accept: 'application/json' }, redirect: 'error' };
+  Object.assign(options.headers, await window.banmeawAuth.headers());
   if (data) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(data);
@@ -278,6 +279,7 @@ async function api(path, method = 'GET', data) {
     throw new Error('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง');
   }
   const result = await response.json().catch(() => null);
+  if (response.status === 401) window.banmeawAuth.expired();
   if (!response.ok || !result) throw new Error(result?.error || 'เปิดสมุดการเงินไม่ได้ ลองโหลดหน้าใหม่');
   return result;
 }

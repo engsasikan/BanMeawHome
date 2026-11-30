@@ -29,9 +29,40 @@ SQL นี้ใช้ครั้งแรกเท่านั้น การ
 ตารางเก่าของ D1 และ migration history ยังคงอยู่เพื่อรองรับโค้ดเดิม
 บน Sites กำหนด DATABASE_URL เป็น runtime secret แล้ว build ด้วย `npm run build`
 ไฟล์ deploy เป็น Cloudflare Worker ที่ `dist/server/index.js`
-การยืนยันตัวตนใช้ header ผู้ใช้ที่ส่งมาจาก Sites และตรวจสิทธิ์ทุก API
+บน Cloudflare ใช้ Neon Managed Auth และตรวจลายเซ็น JWT ทุก API โดยไม่เชื่อ header ผู้ใช้จากภายนอก
+หาก deploy กลับบน Sites ต้องตั้ง `AUTH_PROVIDER=sites` อย่างชัดเจนเพื่อใช้ตัวตนจาก Sites gateway
+
+## Cloudflare และ Google sign-in
+
+เว็บ: https://banmeawhome.sasikan-esm.workers.dev
+
+`wrangler.jsonc` กำหนด Worker `banmeawhome` และ Auth URL ของ branch production ไว้แล้ว
+ตั้ง `DATABASE_URL` เป็น Cloudflare secret ด้วย `npx wrangler secret put DATABASE_URL`
+Deploy ด้วย `npm run deploy` โดย Wrangler จะ build อัตโนมัติ
+สำหรับ Git integration ให้ตั้ง Build command เป็น `npm run build` และ Deploy command เป็น `npx wrangler deploy`
+มี `prepare` script เพื่อสร้าง build หลังติดตั้ง dependencies ใน CI ด้วย
+ไม่มีรหัสฐานข้อมูลอยู่ใน Git
+
+เมื่อเปิดเว็บ กดเข้าสู่ระบบด้วย Google ครั้งแรกจะสร้างบัญชีอัตโนมัติ
+ข้อมูลส่วนตัวผูกกับบัญชี Neon และแยกจากตัวตน ChatGPT เดิม ไม่มีการเชื่อมบัญชีด้วยอีเมลอัตโนมัติ
+หากต้องการย้ายบ้านของบัญชี ChatGPT เดิม ต้องยืนยันเจ้าของทั้งสองบัญชีก่อนย้าย
+
+ขณะนี้ Google provider ใช้ shared credentials ของ Neon สำหรับทดสอบ
+ก่อนเปิดใช้งานจริง ให้ใช้ Google OAuth Client ของ BanMeaw เอง:
+
+1. สร้าง OAuth Client แบบ Web application ใน Google Cloud Console
+2. เพิ่ม Authorized JavaScript origin: `https://banmeawhome.sasikan-esm.workers.dev`
+3. เพิ่ม Authorized redirect URI:
+   `https://ep-shy-violet-bio8i2f5.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth/callback/google`
+4. ตั้ง Client ID และ Client Secret ที่ Neon → BanMeawHome → production → Auth → Google
+5. หากแอป Google ยังอยู่ใน Testing ต้องเพิ่มบัญชีที่อนุญาตใน Test users
+
+คำแนะนำจาก Neon: https://neon.com/docs/auth/guides/setup-oauth
+การเปลี่ยน Google credentials ไม่ต้องแก้โค้ดหรือ deploy ใหม่
 
 ## ตรวจสอบ
+
+`npm run test:auth` ตรวจ JWT ลายเซ็น อายุ issuer และการปฏิเสธ identity header ปลอม
 
 `node scripts/test-postgres.mjs` รับ JSON `{ "url": "..." }` ผ่าน stdin ที่ซ่อนการพิมพ์
 ใช้ฐานหรือ branch ทดสอบเท่านั้น: สคริปต์สร้างข้อมูลจำลองและเก็บไว้ให้ตรวจสอบ

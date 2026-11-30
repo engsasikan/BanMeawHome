@@ -7,10 +7,21 @@
   <meta name="description" content="สมุดรายรับรายจ่ายและหนี้ที่ต้องชำระเดือนหน้า">
   <title>BanMeaw Money</title>
   <link rel="stylesheet" href="/styles.css">
-  <script type="module" src="/app.js"></script>
+  <script type="module" src="/bootstrap.js"></script>
 </head>
 <body>
-  <div class="app-shell">
+  <section class="auth-screen" id="auth-screen" aria-labelledby="auth-title">
+    <div class="auth-card">
+      <span class="auth-brand">บ้านแมว · BanMeaw Money</span>
+      <h1 id="auth-title">เรื่องเงินและของใช้<br>จัดการได้ในบ้านเดียว</h1>
+      <p>รายรับรายจ่าย หนี้ที่หารกัน และของใช้ทั้งบ้าน</p>
+      <button type="button" class="button primary google-login" id="google-login" disabled><span class="google-letter" aria-hidden="true">G</span>เข้าสู่ระบบด้วย Google</button>
+      <p class="auth-hint">ครั้งแรกจะสร้างบัญชีให้ด้วย Google ของคุณ<br>ไม่ต้องมีบัญชี ChatGPT</p>
+      <p id="auth-message" role="status">กำลังตรวจสอบการเข้าสู่ระบบ…</p>
+      <button type="button" class="button secondary" id="auth-retry" hidden>ลองอีกครั้ง</button>
+    </div>
+  </section>
+  <div class="app-shell" id="app-shell" hidden>
     <aside class="sidebar" aria-label="เมนูหลัก">
       <a class="brand" href="#overview" aria-label="BanMeaw Money ภาพรวม">
         <span class="brand-icon" data-icon="brand"></span>
@@ -27,6 +38,7 @@
     </aside>
 
     <main class="main" id="main">
+      <div class="account-session"><span id="account-label"></span><button type="button" id="sign-out" class="button secondary" hidden>ออกจากระบบ</button></div>
       <header class="topbar">
         <div class="page-heading">
           <h1 id="page-title">ภาพรวมการเงิน</h1>
