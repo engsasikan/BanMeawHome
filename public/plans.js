@@ -25,6 +25,7 @@ export function setupPlans({ content, isActive, api, escapeText: esc, money, inp
       '<div class="home-balance"><div><p>' + (shared ? 'ส่วนของฉันที่ยังต้องจ่าย' : 'ยอดรอรับคืนทั้งหมด') + '</p><strong>' + money(outstanding) + '</strong></div></div>' +
       (entries.length ? '<div class="plan-list">' + entries.map(d => '<article class="plan-card"><div class="panel-head"><div><h3>' + esc(d.title) + '</h3><p>' + (!shared ? esc(d.person) + ' · ' : '') + 'กำหนด' + (shared ? 'จ่าย ' : 'คืน ') + dateLabel(d.date) +
         (d.date < today() && (shared ? d.shares.some(s => !s.paidOn) : !d.paidOn) ? ' <span class="badge overdue">เลยกำหนด</span>' : '') + '</p></div><strong>' + money(d.amount) + '</strong></div>' +
+        (shared && d.card ? '<p class="item-meta">บัตร: ' + esc(d.card) + '</p>' : '') +
         (d.note ? '<p class="item-note">' + esc(d.note) + '</p>' : '') + (shared ? '<ul class="share-list">' + d.shares.map(s => '<li><span>' + esc(s.name) + (s.userId === data.userId ? ' (ฉัน)' : '') + '</span><strong>' + money(s.amount) + '</strong><span class="badge ' + (s.paidOn ? 'paid' : '') + '">' + (s.paidOn ? 'จ่ายแล้ว ' + dateLabel(s.paidOn) : 'รอจ่าย') + '</span>' +
           ((s.userId === data.userId || data.home.isOwner || d.creatorId === data.userId) ? btn(s.paidOn ? 'undo-share' : 'pay-share', s.paidOn ? 'ยกเลิกสถานะ' : 'บันทึกจ่ายแล้ว', d.id, 'data-user="' + esc(s.userId) + '"') : '') + '</li>').join('') + '</ul>' :
           '<div class="home-controls"><span class="badge ' + (d.paidOn ? 'paid' : '') + '">' + (d.paidOn ? 'รับคืนแล้ว ' + dateLabel(d.paidOn) : 'รอรับคืน') + '</span>' + btn(d.paidOn ? 'undo-receivable' : 'pay-receivable', d.paidOn ? 'ยกเลิกสถานะ' : 'บันทึกรับคืนแล้ว', d.id) + '</div>') + '</article>').join('') + '</div>' :
@@ -54,11 +55,13 @@ export function setupPlans({ content, isActive, api, escapeText: esc, money, inp
       field('plan-title', 'ชื่อรายการ', 'text', '', 'maxlength="100"') +
       '<div class="form-row">' + field('plan-amount', 'ยอดรวม (฿)', 'text', '', 'inputmode="decimal" maxlength="15"') + field('plan-date', shared ? 'กำหนดจ่าย' : 'กำหนดคืน', 'date', due, 'min="2000-01-01" max="2099-12-31"') + '</div>' +
       (shared ? '<fieldset class="split-members"><legend>เลือกคนที่หารด้วย</legend>' + data.home.members.map((m, i) => '<label class="member-share"><input type="checkbox" name="participant" value="' + esc(m.id) + '" checked><span>' + esc(m.name) + '</span><input aria-label="ยอดของ ' + esc(m.name) + '" id="share-' + i + '" class="custom-share" type="text" inputmode="decimal" value="0.00" disabled></label>').join('') + '</fieldset><div class="field"><label for="split-mode">วิธีแบ่ง</label><select id="split-mode"><option value="equal">หารเท่ากัน</option><option value="custom">ระบุยอดแต่ละคน</option></select></div><p id="split-preview" class="item-note"></p>' : '') +
+      (shared ? field('plan-card', 'บัตรที่เกิดหนี้ (ไม่บังคับ)', 'text', '', 'maxlength="80" placeholder="เช่น KTC เลขท้าย 1234"').replace(' required>', '>') : '') +
       '<div class="field"><label for="plan-note">หมายเหตุ (ไม่บังคับ)</label><textarea id="plan-note" maxlength="500" rows="2"></textarea></div>', async () => {
         const amount = inputAmount($('plan-amount').value);
         if (!amount) throw new Error('กรอกยอดมากกว่า 0 บาท ทศนิยมไม่เกิน 2 ตำแหน่ง');
         const payload = { title: $('plan-title').value, amount, date: $('plan-date').value, note: $('plan-note').value };
         if (shared) {
+          payload.card = $('plan-card').value.trim();
           payload.shares = selectedShares(amount);
           if (!payload.shares.length || payload.shares.reduce((sum, s) => sum + s.amount, 0) !== amount) throw new Error('เลือกสมาชิก และตรวจยอดหารรวมให้เท่ากับยอดหนี้');
         } else payload.person = $('plan-person').value;

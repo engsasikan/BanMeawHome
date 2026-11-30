@@ -51,16 +51,16 @@ async function listLedger(db, owner, selected, due) {
   const now = today();
 
   const [transactions, debts, overdue] = await db.batch([
-    db.prepare(`SELECT id, kind, title, amount, category, occurred_on AS date, note, 0 AS linked, NULL AS dueDate
+    db.prepare(`SELECT id, kind, title, amount, category, occurred_on AS date, note, 0 AS linked, NULL AS dueDate, NULL AS card
         FROM transactions WHERE owner_id = ? AND occurred_on >= ? AND occurred_on < ?
       UNION ALL
-      SELECT id, 'expense', title, amount, 'ชำระหนี้', paid_on, note, 1, due_on
+      SELECT id, 'expense', title, amount, 'ชำระหนี้', paid_on, note, 1, due_on, card_label
         FROM debts WHERE owner_id = ? AND paid_on >= ? AND paid_on < ?
       ORDER BY date DESC, title ASC`).bind(owner, start, end, owner, start, end),
-    db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn
+    db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn, card_label AS card
       FROM debts WHERE owner_id = ? AND due_on >= ? AND due_on < ?
       ORDER BY due_on ASC, created_at ASC`).bind(owner, dueStart, dueEnd),
-    db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn
+    db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn, card_label AS card
       FROM debts WHERE owner_id = ? AND due_on < ? AND paid_on IS NULL
       ORDER BY due_on ASC, created_at ASC`).bind(owner, now)
   ]);
@@ -105,11 +105,13 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
   const { title, amount, category, date, note } = entry;
   const entryId = id || crypto.randomUUID();
   const fields = [title, amount, category, date, note];
+  const card = body.card ?? '';
+  if (isDebt && (typeof card !== 'string' || card.length > 80)) return json({ error: 'ชื่อบัตรต้องไม่เกิน 80 ตัวอักษร' }, 400);
   let statement;
   if (isDebt) {
     statement = creating
-      ? db.prepare('INSERT INTO debts (title, amount, category, due_on, note, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(...fields, entryId, owner)
-      : db.prepare('UPDATE debts SET title = ?, amount = ?, category = ?, due_on = ?, note = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL').bind(...fields, entryId, owner);
+      ? db.prepare('INSERT INTO debts (title, amount, category, due_on, note, card_label, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(...fields, card.trim(), entryId, owner)
+      : db.prepare('UPDATE debts SET title = ?, amount = ?, category = ?, due_on = ?, note = ?, card_label = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL').bind(...fields, card.trim(), entryId, owner);
   } else {
     statement = creating
       ? db.prepare('INSERT INTO transactions (title, amount, category, occurred_on, note, kind, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').bind(...fields, body.kind, entryId, owner)

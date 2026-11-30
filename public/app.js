@@ -159,6 +159,7 @@ function renderRows(entries, debt, full = false) {
     return '<li class="item' + (actions ? ' has-actions' : '') + '"><span class="row-icon ' + tone + '">' +
       icon(debt ? 'calendar' : entry.kind) + '</span><div><div class="item-title">' + escapeText(entry.title) +
       '</div><div class="item-meta">' + (debt ? 'ครบกำหนด ' : '') + dateLabel + ' · ' + escapeText(entry.category) + '</div>' +
+      (entry.card ? '<div class="item-meta">บัตร: ' + escapeText(entry.card) + '</div>' : '') +
       status + (entry.note && full ? '<div class="item-note">' + escapeText(entry.note) + '</div>' : '') +
       '</div><div class="item-amount ' + tone + '">' +
       (entry.kind === 'income' ? '+' : entry.kind === 'expense' ? '−' : '') + money(entry.amount) +
@@ -384,6 +385,8 @@ function defaultDate(type) {
 
 function refreshEntryFields(type, category) {
   const debt = type === 'debt';
+  $('entry-card-field').hidden = !debt;
+  $('entry-card').disabled = !debt;
   $('amount-label').textContent = debt ? 'ยอดที่ต้องจ่ายงวดนี้ (฿)' : 'จำนวนเงิน (฿)';
   $('date-label').textContent = debt ? 'วันครบกำหนด' : 'วันที่ทำรายการ';
   $('entry-title').placeholder = debt ? 'เช่น ค่างวดรถ' : type === 'income' ? 'เช่น เงินเดือน' : 'เช่น ค่าอาหาร';
@@ -406,6 +409,9 @@ function openEntry(type, entry = null) {
   $('entry-amount').value = entry ? (entry.amount / 100).toFixed(2) : '';
   $('entry-date').value = entry?.date || defaultDate(type);
   $('entry-note').value = entry?.note || '';
+  $('entry-card').value = entry?.card || '';
+  const knownCards = [...new Set([...(state.data?.debts || []), ...(state.data?.overdue || []), ...(state.data?.transactions || [])].map(row => row.card).filter(Boolean))];
+  $('known-cards').replaceChildren(...knownCards.map(card => new Option(card, card)));
   refreshEntryFields(type, entry?.category);
   entryDialog.showModal();
   $('entry-title').focus();
@@ -504,6 +510,7 @@ entryForm.addEventListener('submit', event => {
       amount: inputAmount($('entry-amount').value),
       category: $('entry-category').value,
       note: $('entry-note').value.trim(),
+      card: type === 'debt' ? $('entry-card').value.trim() : '',
       date
     };
     if (!payload.title) throw new Error('กรอกชื่อรายการ');

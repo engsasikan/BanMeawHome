@@ -18,7 +18,7 @@ async function handlePlans(request, url, db, user) {
     let debts = [], shares = [];
     if (home) {
       const rows = await db.batch([
-        db.prepare('SELECT id, title, amount, due_on AS date, note, creator_id AS creatorId FROM shared_debts WHERE home_id = ? ORDER BY due_on, id').bind(home.id),
+        db.prepare('SELECT id, title, amount, due_on AS date, note, creator_id AS creatorId, card_label AS card FROM shared_debts WHERE home_id = ? ORDER BY due_on, id').bind(home.id),
         db.prepare('SELECT s.debt_id AS debtId, s.user_id AS userId, s.name, s.amount, s.paid_on AS paidOn FROM shared_debt_shares s JOIN shared_debts d ON d.id = s.debt_id WHERE d.home_id = ? ORDER BY s.user_id').bind(home.id)
       ]);
       debts = rows[0].results; shares = rows[1].results;
@@ -55,6 +55,8 @@ async function handlePlans(request, url, db, user) {
   }
   if (!id && method === 'POST') {
     const entry = cleanEntry({ ...body, category: 'หนี้ร่วม' });
+    const card = body.card ?? '';
+    if (typeof card !== 'string' || card.length > 80) return homeError('ชื่อบัตรต้องไม่เกิน 80 ตัวอักษร');
     const members = await householdMembers(db, home);
     const shares = body.shares;
     if (!entry || !Array.isArray(shares) || !shares.length || shares.length > members.length ||
@@ -63,7 +65,7 @@ async function handlePlans(request, url, db, user) {
       shares.reduce((sum, s) => sum + s.amount, 0) !== entry.amount) return homeError('ยอดหารรวมต้องเท่ากับยอดหนี้ และเลือกสมาชิกในบ้านให้ถูกต้อง');
     const debtId = crypto.randomUUID();
     await db.batch([
-      db.prepare('INSERT INTO shared_debts(id, home_id, creator_id, title, amount, due_on, note) VALUES(?, ?, ?, ?, ?, ?, ?)').bind(debtId, home.id, user, entry.title, entry.amount, entry.date, entry.note),
+      db.prepare('INSERT INTO shared_debts(id, home_id, creator_id, title, amount, due_on, note, card_label) VALUES(?, ?, ?, ?, ?, ?, ?, ?)').bind(debtId, home.id, user, entry.title, entry.amount, entry.date, entry.note, card.trim()),
       ...shares.map(s => db.prepare('INSERT INTO shared_debt_shares(debt_id, user_id, name, amount) VALUES(?, ?, ?, ?)').bind(debtId, s.userId, members.find(m => m.id === s.userId).name, s.amount))
     ]);
     return json({ id: debtId }, 201);

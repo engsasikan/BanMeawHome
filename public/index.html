@@ -101,6 +101,7 @@
       <div class="field"><label for="entry-category">หมวดหมู่</label><select id="entry-category" required></select></div>
       <div class="field"><label for="entry-note">หมายเหตุ <span>(ไม่บังคับ)</span></label><textarea id="entry-note" rows="2" maxlength="500" placeholder="เพิ่มรายละเอียด"></textarea></div>
       <p class="form-error" id="entry-error" role="alert" hidden></p>
+      <div class="field" id="entry-card-field" hidden><label for="entry-card">บัตรที่เกิดหนี้ <span>(ไม่บังคับ)</span></label><input id="entry-card" type="text" maxlength="80" list="known-cards" autocomplete="off" placeholder="เช่น KTC เลขท้าย 1234"><datalist id="known-cards"></datalist><p class="item-note">ใช้ชื่อเรียกบัตรและเลขท้าย 4 หลัก เพื่อแยกบัตรแต่ละใบ</p></div>
       <div class="dialog-actions">
         <button type="button" class="button secondary close-dialog">ยกเลิก</button>
         <button type="submit" class="button primary">บันทึกรายการ</button>
