@@ -1,6 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 
-const ledgerTables = ['planned_schedules', 'planned_versions', 'planned_payments', 'transactions', 'debts', 'households', 'household_splits', 'household_stock', 'household_members', 'shared_debts', 'shared_debt_shares', 'receivables', 'payment_cards', 'debt_schedules'];
+const ledgerTables = ['monthly_budgets', 'planned_schedules', 'planned_versions', 'planned_payments', 'transactions', 'debts', 'households', 'household_splits', 'household_stock', 'household_members', 'shared_debts', 'shared_debt_shares', 'receivables', 'payment_cards', 'debt_schedules'];
 // Retain the established prepared-statement interface while using parameterized Postgres queries.
 function postgresStatement(source) {
   let parameter = 0;

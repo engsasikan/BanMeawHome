@@ -1,4 +1,5 @@
 import { setupHousehold } from '/household.js';
+import { setupBudget } from '/budget-ui.js';
 import { setupPending } from '/pending.js';
 import { setupPlans } from '/plans.js';
 import { setupDebtSettings } from '/debt-settings.js';
@@ -167,6 +168,7 @@ function renderRows(entries, debt, full = false) {
     return '<li class="item' + (actions ? ' has-actions' : '') + '"><span class="row-icon ' + tone + '">' +
       icon(debt ? 'calendar' : entry.kind) + '</span><div><div class="item-title">' + escapeText(entry.title) +
       '</div><div class="item-meta">' + (debt ? 'ครบกำหนด ' : '') + dateLabel + ' · ' + escapeText(categoryLabel(entry.category)) + '</div>' +
+      (entry.budgetMonth && (entry.kind === 'income' || entry.budgetMonth !== entry.date.slice(0, 7)) ? '<div class="item-meta">งบสำหรับ ' + shortMonth.format(monthDate(entry.budgetMonth)) + '</div>' : '') +
       (entry.card ? '<div class="item-meta">บัตร: ' + escapeText(entry.card) + '</div>' : '') +
       (entry.paymentMethod ? '<div class="item-meta">วิธีชำระ: ' + ({ cash: 'เงินสด', qr: 'สแกนชำระ', transfer: 'โอนเงิน', card: 'บัตรเครดิต' }[entry.paymentMethod] || '') + '</div>' : '') +
       (entry.purchasedOn ? '<div class="item-meta">วันที่ทำรายการ ' + shortDate.format(new Date(entry.purchasedOn + 'T00:00:00Z')) + '</div>' : '') +
@@ -188,7 +190,7 @@ function debtStrip(debts) {
     '</strong><span>' + debts.length + ' รายการ</span></div><div class="strip-icon">' + icon('calendar') + '</div></div>';
 }
 
-function renderSpending(expenses) {
+function renderSpending(expenses, budgetView = false) {
   const sum = total(expenses);
   if (!sum) return '<section class="panel spending-panel">' + panelHeading('สัดส่วนรายจ่ายตามหมวดหมู่', longMonth.format(monthDate(state.month))) +
     empty('expense', 'ยังไม่มีรายจ่ายในเดือนที่เลือก', 'ระบบจะแสดงสัดส่วนแต่ละหมวดเมื่อมีการบันทึกรายจ่าย') + '</section>';
@@ -208,28 +210,33 @@ function renderSpending(expenses) {
     '<ol class="spending-list">' + rows.map((row, index) => '<li><div class="spending-heading"><span>' + escapeText(categoryLabel(row.category)) +
       '</span><strong>' + money(row.amount) + '</strong><b>' + percent(shares[index].value) + '</b></div><progress max="1000" value="' + shares[index].value +
       '" aria-label="' + escapeText(categoryLabel(row.category)) + ' ' + percent(shares[index].value) + '"></progress><small>' + row.count + ' รายการ</small></li>').join('') +
-    '</ol><p class="item-note">คำนวณร้อยละจากรายจ่ายที่บันทึกในเดือนที่เลือก รวมการชำระหนี้ส่วนบุคคล ไม่รวมรายรับและหนี้ที่ยังไม่ชำระ โดยปรับเศษทศนิยมให้รวมเป็น 100%</p></section>';
+    '</ol><p class="item-note">' + (budgetView ? 'คำนวณจากยอดจ่ายจริงในงบเดือนที่เลือก แม้วันที่จ่ายจริงอยู่คนละเดือน ไม่รวมรายรับและยอดที่ยังรอชำระ' : 'คำนวณจากยอดจ่ายจริงตามวันที่ชำระในเดือนที่เลือก รวมการชำระหนี้ส่วนบุคคล ไม่รวมรายรับและหนี้ที่ยังไม่ชำระ') + ' โดยปรับเศษทศนิยมให้รวมเป็น 100%</p></section>';
 }
 
 function renderOverview(transactions, debts, income, expense, overdue) {
-  const current = state.month === today().slice(0, 7);
-  const followingMonth = shiftMonth(state.month, 1);
+  const budget = state.data.budget;
+  if (!budget) return '<section class="panel"><p>ไม่สามารถโหลดงบประมาณได้ กรุณาโหลดข้อมูลอีกครั้ง</p></section>';
   const unpaid = debts.filter(debt => !debt.paidOn);
-  return '<div class="dashboard-top"><section class="hero"><span class="hero-icon">' + icon('wallet') +
-    '</span><h2 class="hero-name">ยอดสุทธิของเดือน</h2><div class="hero-value">' + money(total(income) - total(expense)) +
-    '</div><span class="period-label">' + icon('calendar') + longMonth.format(monthDate(state.month)) +
-    '</span></section><div class="summary-pair">' + stat('income', 'รายรับ', total(income), income.length) +
-    stat('expense', 'รายจ่าย', total(expense), expense.length) + '</div></div>' +
+  const activity = [...budget.incomes, ...budget.spending].sort((a, b) => b.date.localeCompare(a.date));
+  const assigned = new Map();
+  for (const entry of transactions.filter(e => e.kind === 'income' && e.budgetMonth !== state.month)) assigned.set(entry.budgetMonth, (assigned.get(entry.budgetMonth) || 0) + entry.amount);
+  const allocationHint = assigned.size ? '<section class="budget-allocation-notice"><p>รายรับที่รับจริงในเดือนนี้ มีการจัดไว้ใช้อีกเดือนหนึ่ง</p><div>' + [...assigned].map(([month, amount]) => '<button type="button" class="button secondary" data-action="go-budget" data-id="' + month + '">ดูงบ ' + shortMonth.format(monthDate(month)) + ' · ' + money(amount) + '</button>').join('') + '</div></section>' : '';
+  return allocationHint + '<div class="dashboard-top"><section class="hero"><span class="hero-icon">' + icon('wallet') +
+    '</span><h2 class="hero-name">' + (budget.available < 0 ? 'งบขาดอีก' : 'เงินที่ยังใช้เพิ่มได้') + '</h2><div class="hero-value">' + money(Math.abs(budget.available)) +
+    '</div><span class="period-label">' + icon('calendar') + 'งบเดือน ' + longMonth.format(monthDate(state.month)) +
+    '</span><p class="budget-hero-note">หักยอดจ่ายแล้วและเงินที่ต้องกันไว้ของเดือนนี้แล้ว</p></section><div class="summary-pair">' + stat('income', 'รายรับที่จัดให้เดือนนี้', budget.incomeAmount, budget.incomes.length) +
+    stat('expense', 'จ่ายจริงแล้วในงบนี้', budget.spentAmount, budget.spending.length) + '</div></div>' + budgetUI.summary(budget) +
     '<div class="dashboard-bottom"><section class="panel">' +
-    panelHeading('รายการล่าสุด', 'ข้อมูลประจำเดือนที่เลือก', button('go-transactions', 'ดูทั้งหมด', 'secondary')) +
-    (transactions.length ? renderRows(transactions.slice(0, 5), false) :
-      empty('receipt', 'ยังไม่มีรายรับรายจ่าย', 'เพิ่มรายการแรกเพื่อเริ่มบันทึกข้อมูล', button('add-transaction', 'เพิ่มรายการ'))) +
-    '</section><section class="panel debt-panel">' + panelHeading(current ? 'หนี้ครบกำหนดเดือนถัดไป' : 'หนี้ครบกำหนดในเดือนถัดไป',
-      longMonth.format(monthDate(followingMonth)), button('go-debts', 'ดูรายการหนี้', 'secondary')) +
+    panelHeading('รายการในงบเดือนนี้', 'วันที่แสดงคือวันที่รับหรือจ่ายเงินจริง', button('add-income', 'เพิ่มรายรับ', 'secondary')) +
+    (activity.length ? renderRows(activity.slice(0, 8), false, true) :
+      empty('receipt', 'ยังไม่มีรายรับรายจ่ายในงบเดือนนี้', 'เพิ่มรายรับ หรือแก้ไขรายรับเดิมเพื่อจัดเงินมาใช้เดือนนี้', button('go-transactions', 'ดูรายรับรายจ่ายตามวันที่จริง'))) +
+    '</section><section class="panel debt-panel">' + panelHeading('หนี้ที่ต้องชำระในงบเดือนนี้',
+      longMonth.format(monthDate(state.month)), button('go-debts', 'ดูรายการหนี้', 'secondary')) +
     debtStrip(unpaid) + (debts.length ? renderRows(debts.slice(0, 4), true) :
-      empty('calendar', 'ยังไม่มีหนี้ครบกำหนด', '', button('add-debt', 'เพิ่มรายการหนี้'))) +
-    (overdue.length ? '<div class="list-tools">' + button('go-overdue', 'หนี้เกินกำหนด ' + overdue.length + ' รายการ', 'secondary') + '</div>' : '') +
-    '</section></div>' + renderSpending(expense);
+      empty('calendar', 'ยังไม่มีหนี้ครบกำหนดในเดือนนี้', '', button('add-debt', 'เพิ่มรายการหนี้'))) +
+    '<div class="list-tools"><a class="button secondary" href="#pending">ดูรายการรอชำระ</a>' +
+    (overdue.length ? button('go-overdue', 'หนี้เกินกำหนด ' + overdue.length + ' รายการ', 'secondary') : '') + '</div></section></div>' +
+    '<p class="item-note budget-report-note">หน้ารายรับรายจ่ายยังสรุปตามวันที่เงินจริงเข้าออก ส่วนหน้านี้สรุปตามเดือนงบประมาณที่จัดสรรไว้ รายการชำระหนี้และแผนรอชำระใช้งบตามเดือนที่ครบกำหนด</p>' + renderSpending(budget.spending, true);
 }
 
 function financeTabs(active) {
@@ -279,7 +286,7 @@ function updateHeader() {
   $('add-label').textContent = tab === 'pending' ? 'วางแผนชำระ' : tab === 'debts' ? 'เพิ่มรายการหนี้' : 'เพิ่มรายการ';
   document.querySelector('.month-picker').hidden = ['household', 'plans'].includes(tab);
   $('add-entry').hidden = ['household', 'plans'].includes(tab);
-  $('month-label').textContent = shortMonth.format(monthDate(month));
+  $('month-label').textContent = (tab === 'overview' ? 'งบ ' : '') + shortMonth.format(monthDate(month));
   $('month-field').setAttribute('aria-label', 'เลือกเดือน ' + longMonth.format(monthDate(month)));
   $('previous-month').disabled = month <= '2000-01';
   $('following-month').disabled = month >= '2099-12';
@@ -345,9 +352,9 @@ async function refresh() {
   state.data = null;
   showNotice('');
   render();
-  const due = state.tab === 'overview' ? shiftMonth(state.month, 1) : state.dueMonth;
+  const due = state.tab === 'overview' ? state.month : state.dueMonth;
   try {
-    const result = await api('/api/ledger?' + new URLSearchParams({ month: state.month, due }));
+    const result = await api('/api/ledger?' + new URLSearchParams({ month: state.month, due, budget: state.tab === 'overview' ? '1' : '0' }));
     if (sequence === requestSequence) state.data = result;
   } catch (error) {
     if (sequence === requestSequence) showNotice(error.message);
@@ -395,6 +402,8 @@ function showFormError(id, message = '') {
 
 function defaultDate(type) {
   const now = today();
+  if (type === 'income') return now;
+  if (type === 'debt' && state.tab === 'overview') return state.month + '-01';
   if (type === 'debt') {
     return (state.tab === 'debts' ? state.dueMonth : shiftMonth(state.month, 1)) + '-01';
   }
@@ -433,6 +442,7 @@ function openEntry(type, entry = null) {
   $('known-cards').replaceChildren(...knownCards.map(card => new Option(card, card)));
   refreshEntryFields(type, entry?.category);
   debtSettings.populate(entry);
+  budgetUI.populate(entry);
   entryDialog.showModal();
   if (type === 'expense' && !entry) entryForm.querySelector('[name="paymentMethod"]:checked')?.focus();
   else $('entry-title').focus();
@@ -518,6 +528,7 @@ entryForm.addEventListener('change', event => {
   formType = nextType;
   refreshEntryFields(nextType, '');
   debtSettings.populate(formEntry);
+  budgetUI.populate(formEntry);
 });
 entryForm.addEventListener('submit', event => {
   event.preventDefault();
@@ -536,6 +547,7 @@ entryForm.addEventListener('submit', event => {
       date
     };
     if (type === 'debt' || type === 'expense') Object.assign(payload, debtSettings.payload());
+    if (type !== 'debt') Object.assign(payload, budgetUI.payload());
     if (!payload.title) throw new Error('กรุณาระบุชื่อรายการ');
     if (!payload.amount) throw new Error('กรุณาระบุจำนวนเงินมากกว่า 0 และใช้ทศนิยมได้ไม่เกิน 2 ตำแหน่ง');
 
@@ -550,12 +562,12 @@ entryForm.addEventListener('submit', event => {
     const month = date.slice(0, 7);
     if (type === 'debt') {
       state.dueMonth = month;
-      if (state.tab !== 'debts' && month !== shiftMonth(state.month, 1)) {
+      if (state.tab !== 'debts' && month !== (state.tab === 'overview' ? state.month : shiftMonth(state.month, 1))) {
         await navigate('debts');
         return;
       }
     } else {
-      state.month = month;
+      state.month = state.tab === 'overview' ? payload.budgetMonth || month : month;
       state.filter = 'all';
     }
     await refresh();
@@ -586,6 +598,8 @@ content.addEventListener('click', async event => {
   const target = event.target.closest('[data-action]');
   if (!target) return;
   const { action, id } = target.dataset;
+  if (action === 'budget-opening') return budgetUI.openOpening();
+  if (action === 'go-budget') return changeMonth(id);
   if (action === 'filter') {
     state.filter = id;
     render();
@@ -597,7 +611,7 @@ content.addEventListener('click', async event => {
     return navigate('transactions');
   }
   if (action === 'go-debts' || action === 'go-overdue') {
-    state.dueMonth = shiftMonth(state.month, 1);
+    state.dueMonth = state.tab === 'overview' ? state.month : shiftMonth(state.month, 1);
     await navigate('debts');
     if (action === 'go-overdue') {
       const firstOverdue = content.querySelector('#overdue-panel, .badge.overdue');
@@ -611,7 +625,7 @@ content.addEventListener('click', async event => {
   const isDebt = action.endsWith('-debt') && action !== 'show-linked-debt';
   const entry = isDebt
     ? [...state.data.debts, ...state.data.overdue].find(record => record.id === id)
-    : state.data.transactions.find(record => record.id === id);
+    : [...state.data.transactions, ...(state.data.budget?.incomes || []), ...(state.data.budget?.spending || [])].find(record => record.id === id);
   if (!entry) return;
   if (action === 'show-linked-pending') {
     pending.showPaid();
@@ -643,5 +657,6 @@ const household = setupHousehold({
 });
 const plans = setupPlans({ content, isActive: () => state.tab === 'plans', api, escapeText, money, inputAmount, today, shortDate, showToast, submitForm, showFormError });
 const pending = setupPending({ content, api, isActive: () => state.tab === 'pending', getMonth: () => state.month, financeTabs, escapeText, money, inputAmount, today, shortDate, categoryLabel, categories: categories.expense, submitForm, showToast });
+const budgetUI = setupBudget({ api, getMonth: () => state.month, getBudget: () => state.data?.budget, refresh, money, inputAmount, submitForm, shortMonth, showToast });
 const debtSettings = setupDebtSettings({ content, api, getData: () => state.data, refresh, escapeText, money, inputAmount, submitForm, showToast, showFormError });
 matchLocation();

@@ -7,10 +7,10 @@ const base = new URL('../', import.meta.url);
 const assets = {};
 const browserAuth = await build({ entryPoints: [fileURLToPath(new URL('../public/bootstrap.js', import.meta.url))], bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2022', minify: true, external: ['/app.js'] });
 assets['bootstrap.js'] = browserAuth.outputFiles[0].text;
-for (const filename of ['index.html', 'styles.css', 'app.js', 'household.js', 'plans.js', 'pending.js', 'debt-settings.js']) {
+for (const filename of ['index.html', 'styles.css', 'app.js', 'household.js', 'plans.js', 'pending.js', 'budget-ui.js', 'debt-settings.js']) {
   assets[filename] = await readFile(new URL('public/' + filename, base), 'utf8');
 }
-const handlers = await Promise.all(['database.js', 'auth.js', 'household.js', 'plans.js', 'schedules.js', 'pending.js', 'index.js'].map(filename =>
+const handlers = await Promise.all(['database.js', 'auth.js', 'household.js', 'plans.js', 'schedules.js', 'pending.js', 'budgets.js', 'index.js'].map(filename =>
   readFile(new URL('worker/' + filename, base), 'utf8')
 ));
 // Keep a page and its module imports on one release, including mobile browser caches.

@@ -43,7 +43,7 @@ function cleanEntry(body) {
   return { title: title.trim(), amount, category: category.trim(), date, note: note.trim() };
 }
 
-async function listLedger(db, owner, selected, due) {
+async function listLedger(db, owner, selected, due, includeBudget = false) {
   await materializeMonthly(db, owner, [selected, due]);
   const start = selected + '-01';
   const end = nextMonth(selected) + '-01';
@@ -52,13 +52,13 @@ async function listLedger(db, owner, selected, due) {
   const now = today();
 
   const [transactions, debts, overdue, cards, schedules] = await db.batch([
-    db.prepare(`SELECT id, kind, title, amount, category, occurred_on AS date, note, 0 AS linked, NULL AS dueDate, NULL AS card, payment_method AS paymentMethod, NULL AS purchasedOn
+    db.prepare(`SELECT id, kind, title, amount, category, occurred_on AS date, note, 0 AS linked, NULL AS dueDate, NULL AS card, payment_method AS paymentMethod, NULL AS purchasedOn, COALESCE(budget_month, SUBSTR(occurred_on, 1, 7)) AS budgetMonth
         FROM transactions WHERE owner_id = ? AND occurred_on >= ? AND occurred_on < ?
       UNION ALL
-      SELECT id, 'expense', title, amount, CASE WHEN purchased_on IS NOT NULL THEN category ELSE 'ชำระหนี้' END, paid_on, note, 1, due_on, card_label, CASE WHEN card_label <> '' THEN 'card' ELSE NULL END, purchased_on
+      SELECT id, 'expense', title, amount, CASE WHEN purchased_on IS NOT NULL THEN category ELSE 'ชำระหนี้' END, paid_on, note, 1, due_on, card_label, CASE WHEN card_label <> '' THEN 'card' ELSE NULL END, purchased_on, SUBSTR(due_on, 1, 7)
         FROM debts WHERE owner_id = ? AND paid_on >= ? AND paid_on < ? AND cancelled = 0
       UNION ALL
-      SELECT id, 'expense', title, actual_amount, category, paid_on, note, 2, COALESCE(due_on, planned_month || '-01'), NULL, payment_method, NULL
+      SELECT id, 'expense', title, actual_amount, category, paid_on, note, 2, COALESCE(due_on, planned_month || '-01'), NULL, payment_method, NULL, planned_month
         FROM planned_payments WHERE owner_id = ? AND paid_on >= ? AND paid_on < ? AND cancelled = 0
       ORDER BY date DESC, title ASC`).bind(owner, start, end, owner, start, end, owner, start, end),
     db.prepare(`SELECT id, title, amount, category, due_on AS date, note, paid_on AS paidOn, card_label AS card, schedule_kind AS scheduleType, installment_no AS installmentNo, installment_total AS installmentTotal, purchased_on AS purchasedOn
@@ -70,7 +70,8 @@ async function listLedger(db, owner, selected, due) {
     db.prepare('SELECT id, name, due_day AS dueDay FROM payment_cards WHERE owner_id = ? ORDER BY name, id').bind(owner),
     db.prepare("SELECT id, title, amount, due_day AS dueDay, starts_on AS startsOn, card_label AS card, active FROM debt_schedules WHERE owner_id = ? AND kind = 'monthly' ORDER BY title, id").bind(owner)
   ]);
-  return json({ transactions: transactions.results, debts: debts.results, overdue: overdue.results, cards: cards.results, schedules: schedules.results });
+  const budget = includeBudget ? await readBudget(db, owner, selected, false) : undefined;
+  return json({ budget, transactions: transactions.results, debts: debts.results, overdue: overdue.results, cards: cards.results, schedules: schedules.results });
 }
 
 async function mutateEntry(request, db, owner, collection, id, isPayment) {
@@ -119,6 +120,8 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
   }
 
   const { title, amount, category, date, note } = entry;
+  if (!isDebt && body.budgetMonth != null && !validBudgetMonth(body.budgetMonth)) return json({ error: 'กรุณาระบุเดือนงบประมาณให้ถูกต้อง' }, 400);
+  const budgetMonth = body.budgetMonth ?? null;
   const paymentMethod = !isDebt && body.kind === 'expense' ? body.paymentMethod ?? null : null;
   if (paymentMethod !== null && !['cash', 'qr', 'card'].includes(paymentMethod)) return json({ error: 'วิธีชำระเงินไม่ถูกต้อง' }, 400);
   if (paymentMethod === 'card') {
@@ -137,8 +140,8 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
       : db.prepare('UPDATE debts SET title = ?, amount = ?, category = ?, due_on = ?, note = ?, card_label = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL AND cancelled = 0').bind(...fields, card.trim(), entryId, owner);
   } else {
     statement = creating
-      ? db.prepare('INSERT INTO transactions (title, amount, category, occurred_on, note, kind, payment_method, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...fields, body.kind, paymentMethod, entryId, owner)
-      : db.prepare('UPDATE transactions SET title = ?, amount = ?, category = ?, occurred_on = ?, note = ?, kind = ?, payment_method = ? WHERE id = ? AND owner_id = ?').bind(...fields, body.kind, paymentMethod, entryId, owner);
+      ? db.prepare('INSERT INTO transactions (title, amount, category, occurred_on, note, kind, payment_method, budget_month, id, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(...fields, body.kind, paymentMethod, budgetMonth, entryId, owner)
+      : db.prepare('UPDATE transactions SET title = ?, amount = ?, category = ?, occurred_on = ?, note = ?, kind = ?, payment_method = ?, budget_month = CASE WHEN ? = 1 THEN ? ELSE budget_month END WHERE id = ? AND owner_id = ?').bind(...fields, body.kind, paymentMethod, Object.hasOwn(body, 'budgetMonth') ? 1 : 0, budgetMonth, entryId, owner);
   }
 
   if (isDebt && !creating && body.editScope === 'future') {
@@ -164,6 +167,8 @@ async function handleApi(request, url, env) {
   if (!owner) return json({ error: 'เข้าสู่ระบบเพื่อเปิดสมุดการเงิน' }, 401);
   if (url.pathname === '/api/cards' || url.pathname.startsWith('/api/cards/') || url.pathname.startsWith('/api/debt-schedules/')) return handlePaymentSettings(request, url, env.DB, owner);
 
+  if (url.pathname === '/api/budget') return handleBudget(request, url, env.DB, owner);
+
   if (url.pathname === '/api/pending' || url.pathname.startsWith('/api/pending/')) return handlePending(request, url, env.DB, owner);
 
   if (url.pathname === '/api/plans' || url.pathname.startsWith('/api/plans/')) return handlePlans(request, url, env.DB, owner);
@@ -172,7 +177,7 @@ async function handleApi(request, url, env) {
     const selected = url.searchParams.get('month');
     const due = url.searchParams.get('due');
     if (!validMonth(selected) || !validMonth(due)) return json({ error: 'เลือกเดือนให้ถูกต้อง' }, 400);
-    return listLedger(env.DB, owner, selected, due);
+    return listLedger(env.DB, owner, selected, due, url.searchParams.get('budget') === '1');
   }
 
   if (url.pathname === '/api/home' || url.pathname.startsWith('/api/home/')) {
@@ -227,6 +232,7 @@ export default {
       '/styles.css': ['styles.css', 'text/css; charset=UTF-8'],
       '/app.js': ['app.js', 'text/javascript; charset=UTF-8'],
       '/household.js': ['household.js', 'text/javascript; charset=UTF-8'],
+      '/budget-ui.js': ['budget-ui.js', 'text/javascript; charset=UTF-8'],
       '/pending.js': ['pending.js', 'text/javascript; charset=UTF-8'],
       '/plans.js': ['plans.js', 'text/javascript; charset=UTF-8'],
       '/bootstrap.js': ['bootstrap.js', 'text/javascript; charset=UTF-8'],
