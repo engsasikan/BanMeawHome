@@ -138,6 +138,19 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
       : db.prepare('UPDATE transactions SET title = ?, amount = ?, category = ?, occurred_on = ?, note = ?, kind = ?, payment_method = ? WHERE id = ? AND owner_id = ?').bind(...fields, body.kind, paymentMethod, entryId, owner);
   }
 
+  if (isDebt && !creating && body.editScope === 'future') {
+    const { results: originals } = await db.prepare("SELECT schedule_id, due_on FROM debts WHERE id = ? AND owner_id = ? AND schedule_kind = 'monthly' AND paid_on IS NULL AND cancelled = 0").bind(id, owner).all();
+    const original = originals[0];
+    if (!original) return json({ error: 'ไม่พบรายการรายเดือนที่สามารถแก้ไขได้' }, 409);
+    if (entry.date.slice(0, 7) !== original.due_on.slice(0, 7)) return json({ error: 'การแก้ยอดหลายเดือนต้องใช้เดือนเดิม หากต้องการย้ายเดือนให้เลือกแก้เฉพาะเดือนนี้' }, 400);
+    const results = await db.batch([
+      statement,
+      db.prepare("UPDATE debt_schedules SET amount = ? WHERE id = ? AND owner_id = ? AND kind = 'monthly'").bind(amount, original.schedule_id, owner),
+      db.prepare('UPDATE debts SET amount = ? WHERE schedule_id = ? AND owner_id = ? AND due_on >= ? AND paid_on IS NULL AND cancelled = 0').bind(amount, original.schedule_id, owner, original.due_on)
+    ]);
+    return results[0].meta.changes ? json({ id: entryId, updatedFuture: true }) : json({ error: 'ไม่พบรายการที่สามารถแก้ไขได้' }, 409);
+  }
+
   const result = await statement.run();
   return result.meta.changes ? json({ id: entryId }, creating ? 201 : 200)
     : json({ error: 'ไม่พบรายการที่สามารถแก้ไขได้' }, 409);
