@@ -1,5 +1,6 @@
 import { createAuthClient } from '@neon/auth';
 import { BetterAuthVanillaAdapter } from '@neon/auth/vanilla/adapters';
+import { isEmbeddedBrowser, authErrorMessage } from './auth-help.js';
 
 const $ = id => document.getElementById(id);
 function syncVisibleHeight() {
@@ -13,6 +14,25 @@ window.visualViewport?.addEventListener('scroll', syncVisibleHeight);
 window.addEventListener('resize', syncVisibleHeight);
 let client, started = false;
 const message = value => { $('auth-message').textContent = value; };
+const browserHelp = document.createElement('div');
+browserHelp.id = 'auth-browser-help';
+browserHelp.className = 'auth-browser-help';
+browserHelp.hidden = !isEmbeddedBrowser(navigator.userAgent);
+browserHelp.innerHTML = '<p>หากเปิดผ่าน LINE หรือแอปอื่น ให้เลือกเมนู ⋯ หรือปุ่มแชร์ แล้วเลือกเปิดใน Safari หรือ Chrome ก่อนเข้าสู่ระบบด้วย Google</p><button type="button" class="button secondary" id="auth-copy-link">คัดลอกลิงก์เพื่อเปิดในเบราว์เซอร์</button><p id="auth-copy-status" class="auth-hint" role="status"></p><input id="auth-browser-url" aria-label="ลิงก์สำหรับเปิดใน Safari หรือ Chrome" readonly hidden>';
+$('auth-message').before(browserHelp);
+$('auth-copy-link').addEventListener('click', async () => {
+  // Do not copy OAuth verifiers, error parameters or other temporary credentials.
+  const url = location.origin + '/';
+  try {
+    await navigator.clipboard.writeText(url);
+    $('auth-copy-status').textContent = 'คัดลอกแล้ว เปิด Safari หรือ Chrome แล้ววางลิงก์ในช่องที่อยู่';
+  } catch {
+    $('auth-browser-url').hidden = false;
+    $('auth-browser-url').value = url;
+    $('auth-browser-url').select();
+    $('auth-copy-status').textContent = 'กดค้างที่ลิงก์เพื่อคัดลอก แล้วเปิดใน Safari หรือ Chrome';
+  }
+});
 const signedOut = () => {
   $('app-shell').hidden = true;
   $('auth-screen').hidden = false;
@@ -53,8 +73,8 @@ async function initialize() {
     if (session.data?.user && session.data?.session) return startApp(session.data.user);
     signedOut();
     const error = new URL(location.href).searchParams.get('error');
-    message(error ? 'เข้าสู่ระบบ Google ไม่สำเร็จ กรุณาดำเนินการอีกครั้ง' : 'เลือกบัญชี Google เพื่อเริ่มต้นใช้งานงาน');
-  } catch (error) { signedOut(); message(error.message || 'ไม่สามารถเชื่อมต่อได้ กรุณาดำเนินการอีกครั้ง'); $('auth-retry').hidden = false; }
+    message(error ? 'เข้าสู่ระบบ Google ไม่สำเร็จ กรุณาดำเนินการอีกครั้ง' : 'เลือกบัญชี Google เพื่อเริ่มต้นใช้งาน');
+  } catch (error) { signedOut(); message(authErrorMessage(error)); browserHelp.hidden = false; $('auth-retry').hidden = false; }
 }
 $('google-login').addEventListener('click', async () => {
   if (!client) return;
@@ -63,7 +83,7 @@ $('google-login').addEventListener('click', async () => {
   try {
     const result = await client.signIn.social({ provider: 'google', callbackURL: location.origin + '/', errorCallbackURL: location.origin + '/?error=google' });
     if (result.error) throw new Error('เข้าสู่ระบบ Google ไม่สำเร็จ กรุณาดำเนินการอีกครั้ง');
-  } catch (error) { message(error.message); $('google-login').disabled = false; }
+  } catch (error) { message(authErrorMessage(error)); browserHelp.hidden = false; $('google-login').disabled = false; }
 });
 $('auth-retry').addEventListener('click', initialize);
 $('sign-out').addEventListener('click', async () => {
