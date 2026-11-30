@@ -26,7 +26,12 @@ export function setupDebtSettings({ content, api, getData, refresh, escapeText: 
     const debt = type === 'debt';
     const method = form.elements.paymentMethod.value;
     const cardExpense = expense && method === 'card';
+    const creditDebt = debt && $('entry-category').value === 'บัตรเครดิต';
+    const requiresCard = creditDebt || cardExpense;
     const usesCard = debt || cardExpense;
+    const placeholder = $('entry-card-select').options[0];
+    if (placeholder) placeholder.textContent = requiresCard ? 'กรุณาเลือกบัตรที่ตั้งค่าไว้' : 'ไม่เลือกบัตร / ระบุชื่อบัตรเอง';
+    if (requiresCard && !$('entry-card-select').value && cards().length === 1) $('entry-card-select').value = cards()[0].id;
     const mode = editing ? 'once' : $('entry-schedule').value;
     const card = usesCard ? cards().find(c => c.id === $('entry-card-select').value) : null;
     $('payment-method-field').hidden = !expense;
@@ -35,16 +40,16 @@ export function setupDebtSettings({ content, api, getData, refresh, escapeText: 
     if (expense && mode === 'monthly') $('entry-schedule').value = 'once';
     $('debt-schedule-fields').hidden = !usesCard || editing;
     $('configured-card-field').hidden = !usesCard;
-    $('entry-card-select').required = cardExpense;
+    $('entry-card-select').required = requiresCard;
     $('entry-card-select').disabled = !usesCard;
     $('payment-due-month-field').hidden = !usesCard || !card;
     $('payment-due-month').required = usesCard && Boolean(card);
     $('payment-due-month').disabled = !usesCard || !card;
-    $('entry-card-field').hidden = !debt || Boolean(card);
-    $('entry-card').disabled = !debt || Boolean(card);
-    $('entry-date').closest('.field').hidden = debt && Boolean(card);
-    $('entry-date').required = !(debt && card);
-    $('entry-date').disabled = debt && Boolean(card);
+    $('entry-card-field').hidden = !debt || creditDebt || Boolean(card);
+    $('entry-card').disabled = !debt || creditDebt || Boolean(card);
+    $('entry-date').closest('.field').hidden = debt && (creditDebt || Boolean(card));
+    $('entry-date').required = !(debt && (creditDebt || card));
+    $('entry-date').disabled = debt && (creditDebt || Boolean(card));
     $('installment-count-field').hidden = !usesCard || mode !== 'installment';
     $('installment-count').required = usesCard && mode === 'installment';
     $('installment-count').disabled = !usesCard || mode !== 'installment';
@@ -56,10 +61,11 @@ export function setupDebtSettings({ content, api, getData, refresh, escapeText: 
     $('date-label').textContent = debt ? mode === 'once' ? 'วันครบกำหนด' : 'วันครบกำหนดงวดแรก' : 'วันที่ทำรายการ';
     $('schedule-preview').hidden = !usesCard;
     if (!usesCard) return;
+    if (requiresCard && !card) { $('schedule-preview').textContent = cards().length ? 'กรุณาเลือกบัตร ระบบจะคำนวณวันครบกำหนดจากการตั้งค่าบัตรให้อัตโนมัติ' : 'กรุณาเพิ่มบัตรและตั้งค่าวันชำระก่อนบันทึกรายการ'; return; }
     const start = cardExpense ? (card && $('payment-due-month').value ? dateFor($('payment-due-month').value, card.dueDay) : '') : $('entry-date').value;
     if (!start) { $('schedule-preview').textContent = 'กรุณาเลือกบัตรและเดือนที่ต้องชำระ'; return; }
     const dueDay = card?.dueDay || Number(start.slice(8));
-    if (editing) { $('schedule-preview').textContent = 'การแก้ไขมีผลเฉพาะรายการชำระนี้ ไม่เปลี่ยนงวดอื่นหรือการตั้งค่าบัตร'; return; }
+    if (editing) { $('schedule-preview').textContent = (card ? 'ครบกำหนดชำระ ' + dateLabel(start) + ' · ' : '') + 'การแก้ไขมีผลเฉพาะรายการชำระนี้ ไม่เปลี่ยนงวดอื่นหรือการตั้งค่าบัตร'; return; }
     const amount = inputAmount($('entry-amount').value);
     const count = Number($('installment-count').value);
     if (mode === 'installment' && Number.isInteger(count) && count >= 2 && count <= 120) {
@@ -112,7 +118,7 @@ export function setupDebtSettings({ content, api, getData, refresh, escapeText: 
     await operation(); dialog.close(); await refresh(); refreshCards(); updatePreview(); showToast('บันทึกการตั้งค่าสำเร็จ');
   }); });
   dialog.addEventListener('cancel', event => { if ($('payment-settings-form').dataset.busy) event.preventDefault(); });
-  form.addEventListener('change', event => { if (['entry-card-select', 'entry-date', 'entry-schedule', 'payment-due-month'].includes(event.target.id) || event.target.name === 'paymentMethod') updatePreview(true); });
+  form.addEventListener('change', event => { if (['entry-card-select', 'entry-category', 'entry-date', 'entry-schedule', 'payment-due-month'].includes(event.target.id) || event.target.name === 'paymentMethod') updatePreview(true); });
   form.addEventListener('input', event => { if (['entry-amount', 'installment-count'].includes(event.target.id)) updatePreview(); });
   return { render, populate, setVisible, payload: () => ({ scheduleType: $('entry-schedule').value, installmentCount: Number($('installment-count').value), cardId: $('entry-card-select').value || null, paymentMethod: form.elements.type.value === 'expense' ? form.elements.paymentMethod.value : null, dueMonth: $('payment-due-month').value }) };
 }

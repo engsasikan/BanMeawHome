@@ -526,7 +526,7 @@ entryForm.addEventListener('submit', event => {
       card: type === 'debt' ? $('entry-card').value.trim() : '',
       date
     };
-    if ((type === 'debt' && !id) || type === 'expense') Object.assign(payload, debtSettings.payload());
+    if (type === 'debt' || type === 'expense') Object.assign(payload, debtSettings.payload());
     if (!payload.title) throw new Error('กรุณาระบุชื่อรายการ');
     if (!payload.amount) throw new Error('กรุณาระบุจำนวนเงินมากกว่า 0 และใช้ทศนิยมได้ไม่เกิน 2 ตำแหน่ง');
 

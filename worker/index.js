@@ -105,6 +105,16 @@ async function mutateEntry(request, db, owner, collection, id, isPayment) {
     return json({ error: 'กรุณาระบุชื่อรายการ จำนวนเงิน หมวดหมู่ และวันที่ให้ครบ' }, 400);
   }
 
+  if (isDebt && entry.category === 'บัตรเครดิต') {
+    if (typeof body.cardId !== 'string') return json({ error: 'กรุณาเลือกบัตรที่ตั้งค่าไว้' }, 400);
+    const { results: selectedCards } = await db.prepare('SELECT name, due_day FROM payment_cards WHERE id = ? AND owner_id = ?').bind(body.cardId, owner).all();
+    const selectedCard = selectedCards[0];
+    if (!selectedCard) return json({ error: 'ไม่พบบัตรที่เลือก กรุณาเลือกบัตรของคุณ' }, 400);
+    if (!validMonth(body.dueMonth)) return json({ error: 'กรุณาเลือกเดือนที่ต้องชำระ' }, 400);
+    entry.date = paymentDate(body.dueMonth, selectedCard.due_day);
+    body.card = selectedCard.name;
+  }
+
   const { title, amount, category, date, note } = entry;
   const paymentMethod = !isDebt && body.kind === 'expense' ? body.paymentMethod ?? null : null;
   if (paymentMethod !== null && !['cash', 'qr', 'card'].includes(paymentMethod)) return json({ error: 'วิธีชำระเงินไม่ถูกต้อง' }, 400);
