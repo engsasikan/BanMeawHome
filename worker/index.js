@@ -132,15 +132,30 @@ async function handleApi(request, url, env) {
     return listLedger(env.DB, owner, selected, due);
   }
 
+  if (url.pathname === '/api/home' || url.pathname.startsWith('/api/home/')) {
+    if (request.method !== 'GET') {
+      const rejected = rejectWrite(request, url);
+      if (rejected) return rejected;
+    }
+    return handleHousehold(request, url, env.DB, owner);
+  }
+
   const match = url.pathname.match(/^\/api\/(transactions|debts)(?:\/([0-9a-f-]{36})(\/payment)?)?$/);
   if (!match || (match[3] && match[1] !== 'debts')) return json({ error: 'ไม่พบหน้านี้' }, 404);
 
-  const origin = request.headers.get('Origin');
-  if (origin !== url.origin) return json({ error: 'ไม่สามารถส่งคำขอจากหน้านี้ได้' }, 403);
+  const rejected = rejectWrite(request, url);
+  if (rejected) return rejected;
+  return mutateEntry(request, env.DB, owner, match[1], match[2], Boolean(match[3]));
+}
+
+function rejectWrite(request, url) {
+  if (request.headers.get('Origin') !== url.origin) {
+    return json({ error: 'ไม่สามารถส่งคำขอจากหน้านี้ได้' }, 403);
+  }
   if (request.method !== 'DELETE' && !request.headers.get('Content-Type')?.startsWith('application/json')) {
     return json({ error: 'รูปแบบข้อมูลไม่ถูกต้อง' }, 415);
   }
-  return mutateEntry(request, env.DB, owner, match[1], match[2], Boolean(match[3]));
+  return null;
 }
 
 export default {
@@ -159,7 +174,8 @@ export default {
     const routes = {
       '/': ['index.html', 'text/html; charset=UTF-8'],
       '/styles.css': ['styles.css', 'text/css; charset=UTF-8'],
-      '/app.js': ['app.js', 'text/javascript; charset=UTF-8']
+      '/app.js': ['app.js', 'text/javascript; charset=UTF-8'],
+      '/household.js': ['household.js', 'text/javascript; charset=UTF-8']
     };
     const route = routes[url.pathname];
     if (!route) return new Response('Not found', { status: 404 });

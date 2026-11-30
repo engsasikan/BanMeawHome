@@ -20,6 +20,7 @@
         <a class="nav-link" href="#overview" data-tab="overview"><span data-icon="grid"></span>ภาพรวม</a>
         <a class="nav-link" href="#transactions" data-tab="transactions"><span data-icon="list"></span>รายรับรายจ่าย</a>
         <a class="nav-link" href="#debts" data-tab="debts"><span data-icon="calendar"></span>หนี้ที่ต้องจ่าย</a>
+        <a class="nav-link" href="#household" data-tab="household"><span data-icon="home"></span>บ้านของเรา</a>
       </nav>
       <div class="sidebar-footer"><span data-icon="lock"></span>สมุดการเงินส่วนตัว</div>
     </aside>
@@ -109,6 +110,21 @@
       <div class="dialog-actions">
         <button type="button" class="button secondary close-dialog">ยกเลิก</button>
         <button type="submit" class="button primary" id="action-submit"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="house-dialog" aria-labelledby="house-dialog-title">
+    <form id="house-form">
+      <div class="dialog-head">
+        <h2 id="house-dialog-title"></h2>
+        <button type="button" class="icon-button close-dialog" data-icon="close" aria-label="ปิด"></button>
+      </div>
+      <div id="house-fields"></div>
+      <p class="form-error" id="house-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="button secondary close-dialog">ยกเลิก</button>
+        <button type="submit" class="button primary" id="house-submit">บันทึก</button>
       </div>
     </form>
   </dialog>

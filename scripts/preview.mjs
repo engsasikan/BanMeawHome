@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 
@@ -15,7 +15,10 @@ const build = spawnSync(process.execPath, ['scripts/build.mjs'], { stdio: 'inher
 if (build.status !== 0) process.exit(build.status || 1);
 const { default: worker } = await import('../dist/server/index.js');
 const sqlite = new DatabaseSync(':memory:');
-sqlite.exec(await readFile(new URL('../drizzle/0000_ledger.sql', import.meta.url), 'utf8'));
+const migrations = new URL('../drizzle/', import.meta.url);
+for (const filename of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) {
+  sqlite.exec(await readFile(new URL(filename, migrations), 'utf8'));
+}
 
 const db = {
   prepare(sql) {

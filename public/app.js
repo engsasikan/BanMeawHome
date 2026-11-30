@@ -1,3 +1,5 @@
+import { setupHousehold } from '/household.js';
+
 const $ = id => document.getElementById(id);
 const appZone = 'Asia/Bangkok';
 const moneyFormat = new Intl.NumberFormat('th-TH', {
@@ -22,7 +24,8 @@ const categories = {
 const tabs = {
   overview: ['ภาพรวมการเงิน', 'สรุปรายรับ รายจ่าย และยอดหนี้ที่ต้องเตรียม'],
   transactions: ['รายรับรายจ่าย', 'ดูและแก้ไขรายการที่บันทึกไว้ตามเดือน'],
-  debts: ['หนี้ที่ต้องจ่าย', 'ดูวันครบกำหนดและบันทึกการชำระ']
+  debts: ['หนี้ที่ต้องจ่าย', 'ดูวันครบกำหนดและบันทึกการชำระ'],
+  household: ['บ้านของเรา', 'จดค่าใช้จ่ายร่วมกันและดูของที่มีในบ้าน']
 };
 
 const icons = {
@@ -35,6 +38,11 @@ const icons = {
   right: '<path d="m10 6 6 6-6 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  home: '<path d="m3.5 11 8.5-7 8.5 7M5 10v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9m-9 10v-6h4v6"/>',
+  stock: '<path d="M5 9h14v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM4 5h16v4H4zm6 8h4"/>',
+  users: '<path d="M14 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-4-4"/><circle cx="8.5" cy="8" r="3"/><path d="M16 5a3 3 0 0 1 0 6"/>',
+  minus: '<path d="M5 12h14"/>',
+  refresh: '<path d="M20 7v5h-5m5 0a8 8 0 1 0-2.4 5.7"/>',
   wallet: '<path d="M20 9V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="M20 9h-4a3 3 0 0 0 0 6h4a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1Zm-4 3h.01"/>',
   income: '<path d="M7 7h10v10m0-10L7 17"/><path d="M5 19h14" stroke-opacity=".45"/>',
   expense: '<path d="M7 7v10h10M7 17 17 7"/><path d="M5 20h14" stroke-opacity=".45"/>',
@@ -228,6 +236,8 @@ function updateHeader() {
   $('page-title').textContent = tabs[tab][0];
   $('page-subtitle').textContent = tabs[tab][1];
   $('add-label').textContent = tab === 'debts' ? 'เพิ่มหนี้' : 'เพิ่มรายการ';
+  document.querySelector('.month-picker').hidden = tab === 'household';
+  $('add-entry').hidden = tab === 'household';
   $('month-label').textContent = shortMonth.format(monthDate(month));
   $('month-field').setAttribute('aria-label', 'เลือกเดือน ' + longMonth.format(monthDate(month)));
   $('previous-month').disabled = month <= '2000-01';
@@ -277,6 +287,11 @@ function showNotice(message) {
 
 async function refresh() {
   const sequence = ++requestSequence;
+  if (state.tab === 'household') {
+    showNotice('');
+    updateHeader();
+    return household.refresh();
+  }
   state.loading = true;
   state.data = null;
   showNotice('');
@@ -551,5 +566,9 @@ for (const link of document.querySelectorAll('.brand, [data-tab]')) {
 window.addEventListener('popstate', matchLocation);
 window.addEventListener('hashchange', () => {
   if (location.hash.slice(1) !== state.tab) matchLocation();
+});
+const household = setupHousehold({
+  content, isActive: () => state.tab === 'household',
+  api, escapeText, icon, money, inputAmount, today, shortDate, showToast, submitForm, showFormError
 });
 matchLocation();
