@@ -176,6 +176,29 @@ function debtStrip(debts) {
     '</strong><span>' + debts.length + ' รายการ</span></div><div class="strip-icon">' + icon('calendar') + '</div></div>';
 }
 
+function renderSpending(expenses) {
+  const sum = total(expenses);
+  if (!sum) return '<section class="panel spending-panel">' + panelHeading('เงินหมดไปกับอะไร', longMonth.format(monthDate(state.month))) +
+    empty('expense', 'ยังไม่มีรายจ่ายในเดือนนี้', 'เมื่อบันทึกรายจ่าย จะแสดงสัดส่วนแต่ละหมวดที่นี่') + '</section>';
+  const groups = new Map();
+  for (const entry of expenses) {
+    const group = groups.get(entry.category) || { category: entry.category, amount: 0, count: 0 };
+    group.amount += entry.amount; group.count++; groups.set(entry.category, group);
+  }
+  const rows = [...groups.values()].sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category, 'th'));
+  // Distribute rounding in tenths of a percent, so the displayed total is exactly 100.0%.
+  const shares = rows.map((row, index) => ({ index, value: Math.floor(row.amount * 1000 / sum), remainder: (row.amount * 1000) % sum }));
+  const remaining = 1000 - shares.reduce((n, s) => n + s.value, 0);
+  [...shares].sort((a, b) => b.remainder - a.remainder || a.index - b.index).slice(0, remaining).forEach(s => s.value++);
+  const percent = value => (value / 10).toLocaleString('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+  return '<section class="panel spending-panel">' + panelHeading('เงินหมดไปกับอะไร', longMonth.format(monthDate(state.month)) + ' · รายจ่ายรวม ' + money(sum)) +
+    '<p class="spending-insight">จ่ายมากที่สุด: <strong>' + escapeText(rows[0].category) + '</strong> คิดเป็น <strong>' + percent(shares[0].value) + '</strong></p>' +
+    '<ol class="spending-list">' + rows.map((row, index) => '<li><div class="spending-heading"><span>' + escapeText(row.category) +
+      '</span><strong>' + money(row.amount) + '</strong><b>' + percent(shares[index].value) + '</b></div><progress max="1000" value="' + shares[index].value +
+      '" aria-label="' + escapeText(row.category) + ' ' + percent(shares[index].value) + '"></progress><small>' + row.count + ' รายการ</small></li>').join('') +
+    '</ol><p class="item-note">เปอร์เซ็นต์เทียบกับรายจ่ายที่บันทึกทั้งหมดของเดือน รวมยอดชำระหนี้ส่วนตัวแล้ว ไม่รวมหนี้ที่ยังไม่ได้จ่ายและรายรับ ปรับเศษทศนิยมให้รวมเป็น 100%</p></section>';
+}
+
 function renderOverview(transactions, debts, income, expense, overdue) {
   const current = state.month === today().slice(0, 7);
   const followingMonth = shiftMonth(state.month, 1);
@@ -194,7 +217,7 @@ function renderOverview(transactions, debts, income, expense, overdue) {
     debtStrip(unpaid) + (debts.length ? renderRows(debts.slice(0, 4), true) :
       empty('calendar', 'ยังไม่มีหนี้ครบกำหนด', '', button('add-debt', 'เพิ่มหนี้'))) +
     (overdue.length ? '<div class="list-tools">' + button('go-overdue', 'มีหนี้เลยกำหนด ' + overdue.length + ' รายการ', 'secondary') + '</div>' : '') +
-    '</section></div>';
+    '</section></div>' + renderSpending(expense);
 }
 
 function renderTransactions(transactions, income, expense) {
@@ -202,7 +225,7 @@ function renderTransactions(transactions, income, expense) {
   const filters = [['all', 'ทั้งหมด'], ['income', 'รายรับ'], ['expense', 'รายจ่าย']];
   return '<div class="single-stack"><div class="summary-pair three">' +
     stat('income', 'รายรับ', total(income), income.length) + stat('expense', 'รายจ่าย', total(expense), expense.length) +
-    stat('balance', 'ยอดสุทธิ', total(income) - total(expense)) + '</div><section class="panel">' +
+    stat('balance', 'ยอดสุทธิ', total(income) - total(expense)) + '</div>' + renderSpending(expense) + '<section class="panel">' +
     panelHeading('รายการประจำเดือน', longMonth.format(monthDate(state.month))) +
     '<div class="list-tools" aria-label="กรองตามประเภทรายการ">' + filters.map(([key, label]) =>
       '<button type="button" aria-pressed="' + (key === state.filter) + '" data-action="filter" data-id="' + key + '">' +
