@@ -100,6 +100,8 @@ function inputAmount(value) {
 
 const state = {
   tab: 'overview',
+  activeBudgetMonth: today().slice(0, 7),
+  initialBudgetChosen: false,
   month: today().slice(0, 7),
   dueMonth: shiftMonth(today().slice(0, 7), 1),
   filter: 'all',
@@ -222,10 +224,9 @@ function renderOverview(transactions, debts, income, expense, overdue) {
   for (const entry of transactions.filter(e => e.kind === 'income' && e.budgetMonth !== state.month)) assigned.set(entry.budgetMonth, (assigned.get(entry.budgetMonth) || 0) + entry.amount);
   const allocationHint = assigned.size ? '<section class="budget-allocation-notice"><p>รายรับที่รับจริงในเดือนนี้ มีการจัดไว้ใช้อีกเดือนหนึ่ง</p><div>' + [...assigned].map(([month, amount]) => '<button type="button" class="button secondary" data-action="go-budget" data-id="' + month + '">ดูงบ ' + shortMonth.format(monthDate(month)) + ' · ' + money(amount) + '</button>').join('') + '</div></section>' : '';
   return allocationHint + '<div class="dashboard-top"><section class="hero"><span class="hero-icon">' + icon('wallet') +
-    '</span><h2 class="hero-name">' + (budget.available < 0 ? 'งบขาดอีก' : 'เงินที่ยังใช้เพิ่มได้') + '</h2><div class="hero-value">' + money(Math.abs(budget.available)) +
+    '</span><h2 class="hero-name">' + (budget.available < 0 ? 'เงินไม่พอกันบิล ขาดอีก' : 'เงินเหลือหลังกันบิล') + '</h2><div class="hero-value">' + money(Math.abs(budget.available)) +
     '</div><span class="period-label">' + icon('calendar') + 'งบเดือน ' + longMonth.format(monthDate(state.month)) +
-    '</span><p class="budget-hero-note">หักยอดจ่ายแล้วและเงินที่ต้องกันไว้ของเดือนนี้แล้ว</p></section><div class="summary-pair">' + stat('income', 'รายรับที่จัดให้เดือนนี้', budget.incomeAmount, budget.incomes.length) +
-    stat('expense', 'จ่ายจริงแล้วในงบนี้', budget.spentAmount, budget.spending.length) + '</div></div>' + budgetUI.summary(budget) +
+    '</span><p class="budget-hero-note">' + (budget.foodAllowance ? 'ยอดนี้รวมงบอาหารที่เหลือ แยกจากเงินใช้เรื่องอื่นให้แล้ว' : 'หักเงินที่จ่ายแล้ว และกันบิลที่ยังรอชำระแล้ว') + '</p></section><div class="summary-pair">' + (budget.foodAllowance ? stat('income', 'ในยอดนี้ เป็นงบอาหารที่เหลือ', budget.foodRemaining) + stat('balance', budget.freeAvailable < 0 ? 'เงินเรื่องอื่นขาดอีก' : 'ใช้เรื่องอื่นได้อีก', Math.abs(budget.freeAvailable)) : stat('income', 'เงินที่ยังไม่จ่ายออก', budget.cashRemaining) + stat('expense', 'กันไว้รอชำระบิล', budget.debtReserved + budget.plannedReserved)) + '</div></div>' + budgetUI.food(budget) + budgetUI.summary(budget) +
     '<div class="dashboard-bottom"><section class="panel">' +
     panelHeading('รายการในงบเดือนนี้', 'วันที่แสดงคือวันที่รับหรือจ่ายเงินจริง', button('add-income', 'เพิ่มรายรับ', 'secondary')) +
     (activity.length ? renderRows(activity.slice(0, 8), false, true) :
@@ -236,7 +237,7 @@ function renderOverview(transactions, debts, income, expense, overdue) {
       empty('calendar', 'ยังไม่มีหนี้ครบกำหนดในเดือนนี้', '', button('add-debt', 'เพิ่มรายการหนี้'))) +
     '<div class="list-tools"><a class="button secondary" href="#pending">ดูรายการรอชำระ</a>' +
     (overdue.length ? button('go-overdue', 'หนี้เกินกำหนด ' + overdue.length + ' รายการ', 'secondary') : '') + '</div></section></div>' +
-    '<p class="item-note budget-report-note">หน้ารายรับรายจ่ายยังสรุปตามวันที่เงินจริงเข้าออก ส่วนหน้านี้สรุปตามเดือนงบประมาณที่จัดสรรไว้ รายการชำระหนี้และแผนรอชำระใช้งบตามเดือนที่ครบกำหนด</p>' + renderSpending(budget.spending, true);
+    '<p class="item-note budget-report-note">หน้ารายรับรายจ่ายยังสรุปตามวันที่เงินจริงเข้าออก ส่วนหน้านี้สรุปตามเดือนงบประมาณที่จัดสรรไว้ รายการชำระหนี้และแผนรอชำระเลือกเงินก้อนที่ใช้จ่ายได้ โดยยังเก็บวันที่จริงและวันครบกำหนดไว้</p>' + renderSpending(budget.spending, true);
 }
 
 function financeTabs(active) {
@@ -247,8 +248,8 @@ function renderTransactions(transactions, income, expense) {
   const list = state.filter === 'all' ? transactions : transactions.filter(entry => entry.kind === state.filter);
   const filters = [['all', 'ทั้งหมด'], ['income', 'รายรับ'], ['expense', 'รายจ่าย']];
   return '<div class="single-stack"><div class="summary-pair three">' +
-    stat('income', 'รายรับ', total(income), income.length) + stat('expense', 'รายจ่าย', total(expense), expense.length) +
-    stat('balance', 'ยอดสุทธิ', total(income) - total(expense)) + '</div>' + renderSpending(expense) + '<section class="panel">' +
+    stat('income', 'เงินเข้าตามวันที่จริง', total(income), income.length) + stat('expense', 'เงินออกตามวันที่จริง', total(expense), expense.length) +
+    stat('balance', 'ส่วนต่าง ยังไม่กันบิล', total(income) - total(expense)) + '</div><div class="cash-report-note"><p>ส่วนต่างหน้านี้ยังไม่หักบิลรอชำระและงบอาหารที่กันไว้</p>' + button('go-active-budget', 'ดูเงินใช้ได้หลังกันบิล', 'secondary') + '</div>' + renderSpending(expense) + '<section class="panel">' +
     panelHeading('รายการประจำเดือน', longMonth.format(monthDate(state.month))) +
     '<div class="list-tools" aria-label="กรองตามประเภทรายการ">' + filters.map(([key, label]) =>
       '<button type="button" aria-pressed="' + (key === state.filter) + '" data-action="filter" data-id="' + key + '">' +
@@ -355,7 +356,14 @@ async function refresh() {
   const due = state.tab === 'overview' ? state.month : state.dueMonth;
   try {
     const result = await api('/api/ledger?' + new URLSearchParams({ month: state.month, due, budget: state.tab === 'overview' ? '1' : '0' }));
-    if (sequence === requestSequence) state.data = result;
+    if (sequence === requestSequence) {
+      state.activeBudgetMonth = result.activeBudgetMonth || state.month;
+      if (state.tab === 'overview' && !state.initialBudgetChosen) {
+        state.initialBudgetChosen = true;
+        if (state.month === today().slice(0, 7) && state.activeBudgetMonth !== state.month) { state.month = state.activeBudgetMonth; return refresh(); }
+      }
+      state.data = result;
+    }
   } catch (error) {
     if (sequence === requestSequence) showNotice(error.message);
   } finally {
@@ -402,7 +410,7 @@ function showFormError(id, message = '') {
 
 function defaultDate(type) {
   const now = today();
-  if (type === 'income') return now;
+  if (type === 'income' || (type === 'expense' && state.tab === 'overview')) return now;
   if (type === 'debt' && state.tab === 'overview') return state.month + '-01';
   if (type === 'debt') {
     return (state.tab === 'debts' ? state.dueMonth : shiftMonth(state.month, 1)) + '-01';
@@ -465,6 +473,11 @@ function openAction(action, entry) {
   $('payment-date').required = paying;
   $('payment-date').value = paying ? today() : '';
   $('payment-date').max = today();
+  $('payment-budget-field').hidden = !paying;
+  $('payment-budget-month').disabled = !paying;
+  $('payment-budget-month').required = paying;
+  $('payment-budget-month').value = state.activeBudgetMonth;
+  if (paying) $('action-text').textContent += ' · งวดครบกำหนด ' + shortDate.format(new Date(entry.date + 'T00:00:00Z'));
   showFormError('action-error');
   actionDialog.showModal();
   if (paying) $('payment-date').focus();
@@ -580,7 +593,7 @@ actionForm.addEventListener('submit', event => {
     const { action, entry } = formAction;
     const debt = action.endsWith('-debt');
     const base = '/api/' + (debt ? 'debts' : 'transactions') + '/' + entry.id;
-    if (action === 'pay-debt') await api(base + '/payment', 'PUT', { date: $('payment-date').value });
+    if (action === 'pay-debt') await api(base + '/payment', 'PUT', { date: $('payment-date').value, budgetMonth: $('payment-budget-month').value });
     else if (action === 'undo-debt') await api(base + '/payment', 'DELETE');
     else await api(base, 'DELETE');
     actionDialog.close();
@@ -598,6 +611,8 @@ content.addEventListener('click', async event => {
   const target = event.target.closest('[data-action]');
   if (!target) return;
   const { action, id } = target.dataset;
+  if (action === 'go-active-budget') { state.month = state.activeBudgetMonth; return navigate('overview'); }
+  if (action === 'budget-food') return budgetUI.openFood();
   if (action === 'budget-opening') return budgetUI.openOpening();
   if (action === 'go-budget') return changeMonth(id);
   if (action === 'filter') {
@@ -657,6 +672,7 @@ const household = setupHousehold({
 });
 const plans = setupPlans({ content, isActive: () => state.tab === 'plans', api, escapeText, money, inputAmount, today, shortDate, showToast, submitForm, showFormError });
 const pending = setupPending({ content, api, isActive: () => state.tab === 'pending', getMonth: () => state.month, financeTabs, escapeText, money, inputAmount, today, shortDate, categoryLabel, categories: categories.expense, submitForm, showToast });
-const budgetUI = setupBudget({ api, getMonth: () => state.month, getBudget: () => state.data?.budget, refresh, money, inputAmount, submitForm, shortMonth, showToast });
+$('payment-date-field').insertAdjacentHTML('afterend', '<div class="field" id="payment-budget-field" hidden><label for="payment-budget-month">หักจากเงินสำหรับเดือน</label><input id="payment-budget-month" type="month" min="2000-01" max="2099-12"><p class="item-note">เลือกเงินก้อนที่ใช้ชำระ วันครบกำหนดและวันที่จ่ายจริงไม่เปลี่ยน</p></div>');
+const budgetUI = setupBudget({ api, getMonth: () => state.month, getBudget: () => state.data?.budget, refresh, money, inputAmount, submitForm, shortMonth, showToast, getDefaultMonth: () => entryForm.elements.type.value === 'income' && state.tab === 'overview' ? state.month : state.activeBudgetMonth });
 const debtSettings = setupDebtSettings({ content, api, getData: () => state.data, refresh, escapeText, money, inputAmount, submitForm, showToast, showFormError });
 matchLocation();

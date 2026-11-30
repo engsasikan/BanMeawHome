@@ -48,19 +48,20 @@ async function handlePending(request, url, db, owner) {
       db.prepare('SELECT id, end_month AS endMonth FROM planned_schedules WHERE owner_id = ?').bind(owner),
       db.prepare('SELECT id, schedule_id AS scheduleId, planned_month AS month, due_on AS date, title, amount, category, note, paid_on AS paidOn, actual_amount AS actualAmount, payment_method AS paymentMethod FROM planned_payments WHERE owner_id = ? AND due_on = ? AND paid_on IS NULL AND cancelled = 0 ORDER BY title').bind(owner, today())
     ]);
-    return json({ entries: entries.results, overdue: overdue.results, schedules: schedules.results, dueToday: dueToday.results });
+    return json({ entries: entries.results, overdue: overdue.results, schedules: schedules.results, dueToday: dueToday.results, activeBudgetMonth: await activeBudgetMonth(db, owner) });
   }
   const rejected = rejectWrite(request, url);
   if (rejected) return rejected;
   if (action === 'payment') {
     if (request.method === 'DELETE') {
-      const result = await db.prepare('UPDATE planned_payments SET paid_on = NULL, actual_amount = NULL, payment_method = NULL WHERE id = ? AND owner_id = ? AND paid_on IS NOT NULL AND cancelled = 0').bind(id, owner).run();
+      const result = await db.prepare('UPDATE planned_payments SET paid_on = NULL, actual_amount = NULL, payment_method = NULL, paid_budget_month = NULL WHERE id = ? AND owner_id = ? AND paid_on IS NOT NULL AND cancelled = 0').bind(id, owner).run();
       return result.meta.changes ? json({ updated: true }) : json({ error: 'ไม่พบรายการที่ชำระแล้ว' }, 409);
     }
     if (request.method !== 'PUT') return json({ error: 'ระบบไม่รองรับการดำเนินการนี้' }, 405);
     const body = await request.json();
     if (!validDate(body.date) || body.date > today() || !Number.isSafeInteger(body.amount) || body.amount < 1 || body.amount > maxAmount || !['cash', 'qr', 'transfer'].includes(body.paymentMethod)) return json({ error: 'กรุณาระบุยอดจริง วันที่ชำระไม่เกินวันนี้ และวิธีชำระให้ครบ' }, 400);
-    const result = await db.prepare('UPDATE planned_payments SET paid_on = ?, actual_amount = ?, payment_method = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL AND cancelled = 0').bind(body.date, body.amount, body.paymentMethod, id, owner).run();
+    if (body.budgetMonth != null && !validBudgetMonth(body.budgetMonth)) return json({ error: 'กรุณาระบุเดือนที่ใช้เงินให้ถูกต้อง' }, 400);
+    const result = await db.prepare('UPDATE planned_payments SET paid_on = ?, actual_amount = ?, payment_method = ?, paid_budget_month = ? WHERE id = ? AND owner_id = ? AND paid_on IS NULL AND cancelled = 0').bind(body.date, body.amount, body.paymentMethod, body.budgetMonth ?? null, id, owner).run();
     return result.meta.changes ? json({ updated: true }) : json({ error: 'ชำระรายการนี้แล้ว หรือไม่พบรายการ' }, 409);
   }
   if (action === 'stop' && request.method === 'POST') {

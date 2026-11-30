@@ -92,5 +92,35 @@ try {
   await call('/api/pending/'+recurring.id+'/stop','POST',{month:'2027-02'});
   assert.equal((await budget('2027-03')).plannedReserved,0);
   assert.ok((await ledger('2026-12')).budget);
-  console.log('PASS: cross-month allocation with actual dates preserved, legacy fallback, opening funds, prepaid debt and planned settlement counted once, undo, edits, monthly plans, validation and owner isolation.');
+  assert.equal((await ledger(date.slice(0, 7))).activeBudgetMonth, '2026-12', 'salary allocation wins over same-day miscellaneous income');
+  await call('/api/budget','PUT',{month:'2026-12',foodAllowance:300000});
+  b = await budget('2026-12');
+  assert.equal(b.foodAllowance,300000); assert.equal(b.foodSpent,10000); assert.equal(b.foodRemaining,290000);
+  const freeBeforeFood = b.freeAvailable, afterBillsBeforeFood = b.available;
+  const meal = await call('/api/transactions','POST',{kind:'expense',title:'Meal',amount:5000,category:'อาหารและเครื่องดื่ม',date,note:'',paymentMethod:'qr',budgetMonth:'2026-12'},201);
+  b = await budget('2026-12');
+  assert.equal(b.foodRemaining,285000);assert.equal(b.available,afterBillsBeforeFood-5000);assert.equal(b.freeAvailable,freeBeforeFood,'food spending uses the envelope instead of double-reserving it');
+  await call('/api/budget','PUT',{month:'2026-12',openingAmount:10000});
+  assert.equal((await budget('2026-12')).foodAllowance,300000,'opening edits preserve food allowance');
+  await call('/api/budget','PUT',{month:'2026-12',foodAllowance:1000});
+  b = await budget('2026-12');assert.equal(b.foodRemaining,0);assert.equal(b.freeAvailable,b.available);assert.equal(b.openingAmount,10000);
+  await call('/api/budget','PUT',{month:'2026-12',foodAllowance:300000});
+  await call('/api/transactions/'+meal.id,'DELETE');
+  assert.equal((await budget('2026-12')).foodRemaining,290000,'removing a meal restores envelope availability');
+  await call('/api/budget','PUT',{month:'2026-12',foodAllowance:-1},400);
+  assert.equal((await call('/api/budget?month=2026-12','GET',undefined,200,stranger)).foodAllowance,0);
+  await call('/api/debts/'+debt.id+'/payment','PUT',{date,budgetMonth:'2027-01'});
+  assert.equal((await budget('2027-01')).spentAmount,500000,'payment can use a different funding month from its due date');
+  assert.equal((await budget('2026-12')).debtReserved,0);
+  assert.ok(!(await budget('2026-12')).spending.some(e=>e.id===debt.id));
+  await call('/api/debts/'+debt.id+'/payment','DELETE');
+  assert.equal((await budget('2027-01')).spentAmount,0);
+  await call('/api/debts/'+debt.id+'/payment','PUT',{date,budgetMonth:'invalid'},400);
+  await call('/api/pending/'+planned.id+'/payment','PUT',{date,amount:118000,paymentMethod:'qr',budgetMonth:'2027-01'});
+  assert.equal((await budget('2027-01')).spentAmount,118000);
+  await call('/api/pending/'+planned.id+'/payment','DELETE');
+  assert.equal((await budget('2027-01')).spentAmount,0);
+  await call('/api/pending/'+planned.id+'/payment','PUT',{date,amount:118000,paymentMethod:'qr',budgetMonth:'invalid'},400);
+
+  console.log('PASS: food envelope without duplicate deduction, explicit payment funding month, salary-based defaults, actual dates preserved, legacy fallback, opening funds, monthly plans, validation and owner isolation.');
 } catch(error) { console.error(error.stack); process.exitCode=1; }
