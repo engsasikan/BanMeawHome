@@ -2,7 +2,7 @@ export function setupDebtSettings({ content, api, getData, refresh, escapeText: 
   const $ = id => document.getElementById(id);
   const form = $('entry-form');
   let editing = false, monthlyEdit = false, operation;
-  $('entry-title').closest('.field').insertAdjacentHTML('beforebegin', '<fieldset id="payment-method-field" class="type-switch payment-methods"><legend>วิธีชำระเงิน</legend><label><input type="radio" name="paymentMethod" value="cash" checked><span>เงินสด</span></label><label><input type="radio" name="paymentMethod" value="card"><span>บัตรเครดิต</span></label><label><input type="radio" name="paymentMethod" value="qr"><span>สแกนชำระ</span></label></fieldset>');
+  $('entry-title').closest('.field').insertAdjacentHTML('beforebegin', '<fieldset id="payment-method-field" class="type-switch payment-methods"><legend>วิธีชำระเงิน</legend><label><input type="radio" name="paymentMethod" value="cash"><span>เงินสด</span></label><label><input type="radio" name="paymentMethod" value="card"><span>บัตรเครดิต</span></label><label><input type="radio" name="paymentMethod" value="qr" checked><span>สแกนชำระ</span></label></fieldset>');
   $('entry-card-field').insertAdjacentHTML('beforebegin', '<div id="debt-schedule-fields"><div class="field"><label for="entry-schedule">รูปแบบการชำระ</label><select id="entry-schedule"><option value="once">ชำระครั้งเดียว</option><option value="installment">ผ่อนชำระเป็นงวด</option><option value="monthly">ชำระต่อเนื่องรายเดือน</option></select></div><div class="field" id="installment-count-field" hidden><label for="installment-count">จำนวนงวด</label><input id="installment-count" type="number" inputmode="numeric" min="2" max="120" value="12"></div></div><div class="field" id="configured-card-field"><label for="entry-card-select">เลือกบัตรที่ตั้งค่าไว้</label><select id="entry-card-select"></select><button type="button" class="button secondary" data-debt-settings="add-card">เพิ่มบัตร</button></div><p class="item-note" id="schedule-preview" aria-live="polite"></p>');
   $('configured-card-field').insertAdjacentHTML('afterend', '<div class="field" id="payment-due-month-field" hidden><label for="payment-due-month">เดือนที่ต้องชำระ</label><input id="payment-due-month" type="month" min="2000-01" max="2099-12"><p class="item-note">เลือกเดือนตามรอบบิลของบัตร ระบบใช้วันครบกำหนดที่ตั้งค่าไว้ ไม่ใช้วันที่ทำรายการเป็นวันชำระ</p></div>');
   $('debt-schedule-fields').insertAdjacentHTML('beforebegin', '<div class="field" id="monthly-edit-field" hidden><label for="monthly-edit-scope">การเปลี่ยนยอดชำระรายเดือน</label><select id="monthly-edit-scope"><option value="future">เดือนนี้และเดือนถัดไปที่ยังไม่ชำระ</option><option value="single">เดือนนี้เท่านั้น</option></select><p class="item-note">ปรับยอดต้นแบบสำหรับเดือนถัดไปด้วย รายการที่ชำระแล้วจะคงยอดเดิม การแก้ไขข้อมูลอื่นมีผลเฉพาะรายการนี้</p></div>');
@@ -83,7 +83,7 @@ export function setupDebtSettings({ content, api, getData, refresh, escapeText: 
     $('entry-date').disabled = false;
     $('entry-date').required = true;
     $('entry-date').closest('.field').hidden = false;
-    form.elements.paymentMethod.value = entry ? entry.paymentMethod || '' : 'cash';
+    form.elements.paymentMethod.value = entry ? entry.paymentMethod || '' : 'qr';
     refreshCards(cards().find(c => c.name === entry?.card)?.id || '');
     $('entry-schedule').value = 'once';
     $('installment-count').value = '12';

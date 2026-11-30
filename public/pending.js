@@ -90,7 +90,7 @@ export function setupPending({ content, api, isActive, getMonth, financeTabs, es
     if (kind === 'pay') return open('บันทึกชำระ · ' + entry.title,
       field('pending-actual', 'ยอดจ่ายจริง (฿)', 'text', (entry.amount / 100).toFixed(2), 'required inputmode="decimal" maxlength="15"') +
       field('pending-paid-date', 'วันที่ชำระ', 'date', today(), 'required min="2000-01-01" max="' + today() + '"') +
-      '<div class="field"><label for="pending-method">วิธีชำระ</label><select id="pending-method"><option value="transfer">โอนเงิน</option><option value="qr">สแกนชำระ</option><option value="cash">เงินสด</option></select></div><p class="item-note">ระบบจะบันทึกยอดจริงเป็นรายจ่ายให้หนึ่งรายการ ไม่ต้องเพิ่มรายจ่ายซ้ำ</p>', async () => {
+      '<div class="field"><label for="pending-method">วิธีชำระ</label><select id="pending-method"><option value="transfer">โอนเงิน</option><option value="qr" selected>สแกนชำระ</option><option value="cash">เงินสด</option></select></div><p class="item-note">ระบบจะบันทึกยอดจริงเป็นรายจ่ายให้หนึ่งรายการ ไม่ต้องเพิ่มรายจ่ายซ้ำ</p>', async () => {
         await api('/api/pending/' + entry.id + '/payment', 'PUT', { amount: inputAmount($('pending-actual').value), date: $('pending-paid-date').value, paymentMethod: $('pending-method').value });
         showToast('บันทึกชำระและปรับยอดรายจ่ายแล้ว');
       }, 'ยืนยันการชำระ');
